@@ -39,7 +39,7 @@
   </div>
   <div class="mini-win mw-error">
     <div class="titlebar orange"><i></i><i></i><i></i><span>SYSTEM ERROR</span></div>
-    <div class="mw-body"><span>⚠ Disk 2 tidak merespons!</span><div class="fake-btn">OK</div></div>
+    <div class="mw-body"><span>Disk 2 tidak merespons!</span><div class="fake-btn">OK</div></div>
   </div>
   <div class="mini-win mw-ready">
     <div class="titlebar mint"><i></i><i></i><i></i><span>ARE YOU READY?</span></div>
@@ -53,10 +53,10 @@
       <div class="tagline">Bertahan 30 Hari sebagai SysAdmin</div>
       <div class="loadrow"><small>loading</small><div class="bar wide"><b></b></div></div>
       <button class="btn big blue" id="btnStart">MULAI GAME</button>
-      <button class="btn big green" id="btnOnline">🌐 MABAR ONLINE (ROOM)</button>
+      <button class="btn big green" id="btnOnline">MABAR ONLINE (ROOM)</button>
       <div class="mode-grid">
-        <button class="btn mint" id="btnRescue" title="Latihan XOR parity RAID 5">🧩 XOR RESCUE<small>solo</small></button>
-        <button class="btn pink" id="btnLocal" title="Main bareng di satu perangkat">👥 MABAR LOKAL<small>1 laptop, 2-6 pemain</small></button>
+        <button class="btn mint" id="btnRescue" title="Latihan XOR parity RAID 5">XOR RESCUE<small>solo</small></button>
+        <button class="btn pink" id="btnLocal" title="Main bareng di satu perangkat">MABAR LOKAL<small>1 laptop, 2-6 pemain</small></button>
       </div>
       <div class="row">
         <button class="btn yellow" id="btnHowStart">CARA BERMAIN</button>
@@ -75,8 +75,7 @@
       <h2>RAID-Shield</h2>
     </div>
     <div class="chip status" id="statusChip"><span class="dot" id="statusDot"></span><span id="statusText">STATUS: OPTIMAL</span></div>
-    <div class="chip day yellow"><span>📅</span>
-      <div><span id="dayText">HARI 1/30</span><div class="mini-bar"><b id="dayBar"></b></div></div>
+    <div class="chip day yellow"><div><span id="dayText">HARI 1/30</span><div class="mini-bar"><b id="dayBar"></b></div></div>
     </div>
     <div class="chip money mint"><span class="coin"></span><span id="moneyText">UANG $1500</span></div>
     <div class="spacer"></div>
@@ -89,7 +88,7 @@
   <main class="layout">
     <!-- Panel kontrol -->
     <div class="win ctrl">
-      <div class="titlebar purple"><i></i><i></i><i></i><span>PANEL KONTROL SIMULASI</span><span class="floppy">💾</span></div>
+      <div class="titlebar purple"><i></i><i></i><i></i><span>PANEL KONTROL SIMULASI</span></div>
       <div class="ctrl-body">
         <div class="label-row"><label for="dataInput">Input Data</label><span class="counter" id="counter">0/12</span></div>
         <input id="dataInput" maxlength="12" placeholder="Ketik: DATA" autocomplete="off" spellcheck="false">
@@ -105,8 +104,8 @@
         <div class="label-row"><label>Action Center</label></div>
         <button class="btn action blue" id="btnStore" disabled>Proses Penyimpanan</button>
         <button class="btn action green" id="btnRebuild" disabled>Jalankan Rebuild Data</button>
-        <button class="btn action orange" id="btnFail" disabled>💥 Simulasikan Disk Rusak</button>
-        <button class="btn action mint" id="btnBackup" disabled>💾 Buat Backup ($150)</button>
+        <button class="btn action orange" id="btnFail" disabled>Simulasikan Disk Rusak</button>
+        <button class="btn action mint" id="btnBackup" disabled>Buat Backup ($150)</button>
         <p class="note" id="actionNote">Rebuild aktif setelah disk rusak dan diganti.</p>
       </div>
     </div>
@@ -159,7 +158,7 @@
         <div class="mini-bar rs-time"><b id="rsTime"></b></div>
         <div id="rsBoard" class="rs-board"></div>
         <div class="rs-prev" id="rsPrev"></div>
-        <div class="row"><button class="btn yellow" id="rsHint">💡 PETUNJUK (poin -50%)</button><button class="btn green" id="rsCheck">CEK JAWABAN ✔</button></div>
+        <div class="row"><button class="btn yellow" id="rsHint">PETUNJUK (poin -50%)</button><button class="btn green" id="rsCheck">CEK JAWABAN</button></div>
         <div class="rs-msg" id="rsMsg"></div>
       </div>
     </div>
@@ -185,8 +184,8 @@
     <div class="modal-body">
       <h2>MABAR LOKAL</h2>
       <p class="set-label">Main bareng di satu perangkat, tanpa internet. Pilih mode:</p>
-      <button class="btn big pink" id="btnDuel" title="Mabar 2 pemain">👥 XOR DUEL<small>2 pemain, rebutan bersamaan</small></button>
-      <button class="btn big yellow" id="btnTour" title="Turnamen bergiliran">🏆 TURNAMEN<small>2-6 pemain, bergiliran</small></button>
+      <button class="btn big pink" id="btnDuel" title="Mabar 2 pemain">XOR DUEL<small>2 pemain, rebutan bersamaan</small></button>
+      <button class="btn big yellow" id="btnTour" title="Turnamen bergiliran">TURNAMEN<small>2-6 pemain, bergiliran</small></button>
       <button class="btn cream" id="localCancel">BATAL</button>
     </div>
   </div>
@@ -257,10 +256,10 @@
     <div class="modal-body">
       <h2>MABAR ONLINE</h2>
       <input class="tour-in" id="olName" maxlength="12" placeholder="Nama kamu" autocomplete="off">
-      <button class="btn big blue" id="olCreate">➕ BUAT ROOM BARU</button>
+      <button class="btn big blue" id="olCreate">BUAT ROOM BARU</button>
       <p class="set-label">atau gabung dengan kode dari temanmu</p>
       <input class="tour-in" id="olCode" maxlength="4" placeholder="KODE 4 HURUF" autocomplete="off" style="text-transform:uppercase">
-      <button class="btn big yellow" id="olJoin">🚀 GABUNG ROOM</button>
+      <button class="btn big yellow" id="olJoin">GABUNG ROOM</button>
       <p class="ol-status" id="olStatus"></p>
       <button class="btn cream" id="olCancel">BATAL</button>
     </div>
@@ -288,13 +287,13 @@
     <div class="modal-body">
       <h2><svg class="inl-dino"><use href="#dino"/></svg> CARA BERMAIN <span class="tag purple">30 HARI</span></h2>
       <ul class="rules">
-        <li>🎯 <span><b>Tujuanmu:</b> Bertahan hidup sebagai SysAdmin selama <b>"30 Hari"</b> tanpa membiarkan data server hancur.</span></li>
-        <li>🪙 <span>Kamu punya modal awal <b>$1500</b>. Pilih tipe RAID yang menurutmu paling efisien.</span></li>
-        <li>💰 <span>Setiap hari server menghasilkan uang: makin cepat tipe RAID-nya, makin besar penghasilannya (RAID 0 terbesar, RAID 1 terkecil).</span></li>
-        <li>⚠️ <span><b>BENCANA:</b> Sewaktu-waktu, Hard Disk bisa terbakar secara acak! Semakin lama, risiko semakin besar.</span></li>
-        <li>🧪 <span><b>Untuk presentasi:</b> matikan "Bencana acak" di Pengaturan, lalu pakai tombol <b>Simulasikan Disk Rusak</b> untuk memperagakan pemulihan data secara terkendali.</span></li>
-        <li>💾 <span><b>Backup:</b> RAID bukan pengganti backup! Beli backup ($150) sebagai jaring pengaman: jika data hilang kamu dipulihkan (denda $200) dan game lanjut. Berlaku sekali.</span></li>
-        <li>🎲 <span><b>Kejadian acak:</b> klien bonus, denda audit, atau ruang server panas (risiko disk rusak 2x).</span></li>
+        <li><span><b>Tujuanmu:</b> Bertahan hidup sebagai SysAdmin selama <b>"30 Hari"</b> tanpa membiarkan data server hancur.</span></li>
+        <li><span>Kamu punya modal awal <b>$1500</b>. Pilih tipe RAID yang menurutmu paling efisien.</span></li>
+        <li><span>Setiap hari server menghasilkan uang: makin cepat tipe RAID-nya, makin besar penghasilannya (RAID 0 terbesar, RAID 1 terkecil).</span></li>
+        <li><span><b>BENCANA:</b> Sewaktu-waktu, Hard Disk bisa terbakar secara acak! Semakin lama, risiko semakin besar.</span></li>
+        <li><span><b>Untuk presentasi:</b> matikan "Bencana acak" di Pengaturan, lalu pakai tombol <b>Simulasikan Disk Rusak</b> untuk memperagakan pemulihan data secara terkendali.</span></li>
+        <li><span><b>Backup:</b> RAID bukan pengganti backup! Beli backup ($150) sebagai jaring pengaman: jika data hilang kamu dipulihkan (denda $200) dan game lanjut. Berlaku sekali.</span></li>
+        <li><span><b>Kejadian acak:</b> klien bonus, denda audit, atau ruang server panas (risiko disk rusak 2x).</span></li>
       </ul>
       <div class="two-col">
         <div class="box">
@@ -302,11 +301,11 @@
           <ol>
             <li>Saat disk rusak (merah), klik "Beli Pengganti ($100)".</li>
             <li>Setelah disk baru dipasang, klik tombol besar "Rebuild Data" di kiri bawah.</li>
-            <li>Tunggu 3 detik. Jangan sampai disk lain rusak saat rebuild berlangsung!</li>
+            <li>Tunggu 5 detik. Jangan sampai disk lain rusak saat rebuild berlangsung!</li>
           </ol>
         </div>
         <div class="box">
-          <span class="tag orange">⚠ Peringatan Kritis (Game Over jika)</span>
+          <span class="tag orange">Peringatan Kritis (Game Over jika)</span>
           <p><i class="sw red"></i><b>RAID 0:</b> Jika 1 disk saja rusak = LANGSUNG GAME OVER.</p>
           <p><i class="sw pink"></i><b>RAID 5:</b> Hanya tahan 1 disk rusak. Jika 2 disk rusak bersamaan = GAME OVER.</p>
           <p><i class="sw purple"></i><b>RAID 1:</b> 4 salinan identik. GAME OVER hanya jika keempat disk rusak.</p>
@@ -326,9 +325,9 @@
       <h2>PENGATURAN</h2>
       <p class="set-label">Kecepatan hari</p>
       <div class="row" id="speedRow">
-        <button class="btn yellow" data-ms="3500">SANTAI</button>
-        <button class="btn yellow active" data-ms="2500">NORMAL</button>
-        <button class="btn yellow" data-ms="1500">CEPAT</button>
+        <button class="btn yellow" data-ms="6500">SANTAI</button>
+        <button class="btn yellow active" data-ms="4500">NORMAL</button>
+        <button class="btn yellow" data-ms="3000">CEPAT</button>
       </div>
       <p class="set-label">Bencana acak (disk rusak sendiri)</p>
       <div class="row" id="randRow">
@@ -348,7 +347,7 @@
   <div class="win modal result">
     <div class="tag red float-tag">DATA LOST</div>
     <div class="titlebar orange"><i></i><i></i><i></i><span>GAME_OVER.EXE</span></div>
-    <div class="result-head orange"><div class="brand-icon"><svg><use href="#dino"/></svg><span class="x">✖</span></div><h1>GAME OVER</h1></div>
+    <div class="result-head orange"><div class="brand-icon"><svg><use href="#dino"/></svg></div><h1>GAME OVER</h1></div>
     <div class="modal-body">
       <div class="reason" id="overReason"></div>
       <div class="stat mint"><span>Bertahan sampai</span><b id="overDay"></b></div>
