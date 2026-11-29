@@ -6,7 +6,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const TARGET_DAY = 30;
 const START_MONEY = 1500;
 const REPLACE_COST = 100;
-const REBUILD_MS = 3000;
+const REBUILD_MS = 5000;
 const WIN_BONUS = 500;
 const BACKUP_COST = 150, RESTORE_FEE = 200;
 
@@ -18,7 +18,7 @@ const RAIDS = {
 };
 let randomOn = true;  
 let st;              
-let dayMs = 2500;    
+let dayMs = 4500;    
 let lastTick = 0;
 let loopId = null;
 let logLines = [];
@@ -112,7 +112,7 @@ function render() {
   $('#btnStore').classList.toggle('guide', !$('#btnStore').disabled);
   $('#btnFail').disabled = !(st.phase === 'running' && st.disks.some((d) => d.state === 'ok'));
   $('#btnBackup').disabled = !(st.phase === 'running' && !st.backup && st.money >= BACKUP_COST);
-  $('#btnBackup').textContent = st.backup ? '\u{1F4BE} Backup Tersimpan \u2713' : `\u{1F4BE} Buat Backup ($${BACKUP_COST})`;
+  $('#btnBackup').textContent = st.backup ? 'Backup Tersimpan ' : `Buat Backup ($${BACKUP_COST})`;
   $('#actionNote').textContent =
     st.raid === 0 && st.phase === 'running' ? 'RAID 0 tidak bisa di-rebuild.' :
     st.disks.some((d) => d.state === 'failed') ? 'Beli disk pengganti ($100) dulu, lalu rebuild.' :
@@ -130,11 +130,11 @@ function render() {
   else if (st.phase === 'idle' && st.raid === null) hint.textContent = 'Pilih arsitektur RAID di panel kiri untuk memulai';
   else if (st.phase === 'idle') hint.textContent = 'Tekan "Proses Penyimpanan" untuk menyalakan server';
   else if (st.phase === 'running' && st.disks.some((d) => d.state === 'failed'))
-    hint.textContent = '\u26A0 Langkah 1/2: klik \u201CBeli Pengganti\u201D pada disk yang merah.';
+    hint.textContent = 'Langkah 1/2: klik \u201CBeli Pengganti\u201D pada disk yang merah.';
   else if (st.phase === 'running' && st.disks.some((d) => d.state === 'replaced'))
-    hint.textContent = '\u2714 Langkah 2/2: klik \u201CJalankan Rebuild Data\u201D di panel kiri.';
+    hint.textContent = 'Langkah 2/2: klik \u201CJalankan Rebuild Data\u201D di panel kiri.';
   else if (st.phase === 'running' && st.disks.some((d) => d.state === 'rebuilding'))
-    hint.textContent = '\u23F3 Rebuild berjalan. Selama proses ini risiko disk lain rusak naik 1,5\u00D7.';
+    hint.textContent = 'Rebuild berjalan. Selama proses ini risiko disk lain rusak naik 1,5\u00D7.';
   else hint.hidden = true;
   $('#vizTag').hidden = st.phase === 'idle';
 
@@ -254,7 +254,7 @@ function startRebuild() {
     d.state = 'rebuilding'; d.prog = 0;
     log(rebuildLog(i), 'ok');
   });
-  log('Rebuild membaca semua disk sehat: risiko disk kedua rusak naik 1,5\u00D7. (Di dunia nyata bisa berjam-jam; di simulasi dipercepat 3 dtk.)', 'warn');
+  log('Rebuild membaca semua disk sehat: risiko disk kedua rusak naik 1,5\u00D7. (Di dunia nyata bisa berjam-jam; di simulasi dipercepat 5 dtk.)', 'warn');
   render();
 }
 
@@ -296,7 +296,7 @@ function loop(now) {
       d.prog += dt / REBUILD_MS; dirty = true;
       if (d.prog >= 1) {
         d.state = 'ok'; d.prog = 0; d.cells = st.layout[i].slice();
-        log(`Rebuild Disk ${i + 1} selesai. Data pulih.`); sfx.ok(); burst($$('#disks .disk')[i], '\u2728', 8);
+        log(`Rebuild Disk ${i + 1} selesai. Data pulih.`); sfx.ok(); burst($$('#disks .disk')[i], '\u25A0', 8);
         evaluate();
       }
     });
@@ -328,17 +328,27 @@ function nextDay() {
   if (st.day < TARGET_DAY) randomEvent();
   if (st.day < TARGET_DAY && randomOn) {
     const rebuilding = st.disks.some((d) => d.state === 'rebuilding');
-    const chance = (0.06 + st.day * 0.006) * (rebuilding ? 1.5 : 1) * (st.heat > 0 ? 2 : 1);
-    if (Math.random() < chance) failDisk();
+    const degraded = badCount() > 0 && st.raid !== 0;
+    const chance = (0.035 + st.day * 0.002) * (rebuilding ? 1.5 : 1) * (st.heat > 0 ? 2 : 1) * (degraded ? 0.35 : 1);
+    if (Math.random() < chance) failDisk(undefined, true);
   }
   evaluate();
   render();
 }
 
-function failDisk(idx) {
+function wouldSurvive(k) {
+  const old = st.disks[k].state; st.disks[k].state = 'failed';
+  const ok = survives(); st.disks[k].state = old; return ok;
+}
+function failDisk(idx, rand) {
   if (st.phase !== 'running') return;
-  const healthy = [0, 1, 2, 3].filter((i) => st.disks[i].state === 'ok');
+  let healthy = [0, 1, 2, 3].filter((i) => st.disks[i].state === 'ok');
   if (!healthy.length) return;
+  if (rand && st.raid !== 0) {   // bencana acak tidak langsung mematikan RAID redundan, kecuali sial
+    const safe = healthy.filter(wouldSurvive);
+    if (safe.length) healthy = safe;
+    else if (Math.random() < 0.8) return;
+  }
   const i = healthy.includes(idx) ? idx : healthy[Math.floor(Math.random() * healthy.length)];
   st.disks[i].state = 'failed';
   st.disks[i].cells = Array(12).fill(null);
@@ -348,7 +358,7 @@ function failDisk(idx) {
     log(`Mode DEGRADED: ${RAIDS[st.raid].name} tetap berjalan. Beli pengganti untuk Disk ${i + 1}`, 'warn');
   evaluate();
   render();
-  burst($$('#disks .disk')[i], '\u{1F525}', 10);
+  burst($$('#disks .disk')[i], '\u25A0', 10);
 }
 
 function survives() {
@@ -374,9 +384,9 @@ function restoreBackup() {
 function randomEvent() {
   if (Math.random() > 0.14) return;
   const e = Math.floor(Math.random() * 3);
-  if (e === 0) { const b = 80 + Math.floor(Math.random() * 71); st.money += b; log(`\u{1F4B8} Klien baru membayar bonus +$${b}`, 'warn'); sfx.ok(); }
-  else if (e === 1) { st.money = Math.max(0, st.money - 60); log('\u{1F4CB} Audit keamanan: denda -$60', 'warn'); }
-  else { st.heat = 3; log('\u{1F525} Ruang server panas! Risiko disk rusak 2x selama 3 hari', 'err'); }
+  if (e === 0) { const b = 80 + Math.floor(Math.random() * 71); st.money += b; log(`Klien baru membayar bonus +$${b}`, 'warn'); sfx.ok(); }
+  else if (e === 1) { st.money = Math.max(0, st.money - 60); log('Audit keamanan: denda -$60', 'warn'); }
+  else { st.heat = 3; log('Ruang server panas! Risiko disk rusak 2x selama 3 hari', 'err'); }
 }
 function alarm() { document.body.classList.add('alarm'); setTimeout(() => document.body.classList.remove('alarm'), 750); }
 let audioCtx = null, soundOn = true;
@@ -396,7 +406,7 @@ const sfx = {
   over: () => [300, 220, 150].forEach((f, i) => beep(f, .28, 'sawtooth', .07, i * .2)),
 };
 function setSound(on) { soundOn = on; store('sound', on ? '1' : '0'); $('#btnSound').textContent = 'SUARA: ' + (on ? 'ON' : 'OFF'); if (on) beep(660, .06); }
-function updateBest() { const b = +load('best') || 0, t = $('#bestTag'); t.hidden = !b; t.textContent = '\u{1F3C6} REKOR SKOR: $' + b; }
+function updateBest() { const b = +load('best') || 0, t = $('#bestTag'); t.hidden = !b; t.textContent = 'REKOR SKOR: $' + b; }
 
 function evaluate() {
   if (st.phase !== 'running') return;
@@ -438,7 +448,9 @@ function win() {
   $('#winPts').textContent = '$' + st.money;
   $('#winBonus').textContent = '+$' + WIN_BONUS;
   $('#winTotal').textContent = '$' + total;
-  const stars = total >= 2900 ? 3 : total >= 2400 ? 2 : 1;
+  const maxTotal = START_MONEY + RAIDS[st.raid].income * (TARGET_DAY - 1) + WIN_BONUS;
+  const ratio = total / maxTotal;
+  const stars = ratio >= 0.88 ? 3 : ratio >= 0.7 ? 2 : 1;
   $('#rankTag').textContent = ['', 'JUNIOR ADMIN', 'SENIOR ADMIN', 'SYSADMIN LEGEND'][stars];
   if (total > (+load('best') || 0)) { store('best', total); $('#rankTag').textContent += ' \u00B7 REKOR BARU!'; }
   $('#stars').innerHTML = [1, 2, 3].map((n) => `<span class="${n <= stars ? '' : 'off'}">★</span>`).join('');
@@ -496,14 +508,14 @@ function setRandom(on) {
   if (st) render();
 }
 function setSpeed(ms) {
-  dayMs = ms; store('speed', ms);
+  dayMs = ms; store('speed2', ms);
   $$('#speedRow .btn').forEach((x) => x.classList.toggle('active', +x.dataset.ms === ms));
 }
 
 function init() {
   st = newState();
   if (load('dark') === '1') setDark(true);
-  if (load('speed')) setSpeed(+load('speed'));
+  if (load('speed2')) setSpeed(+load('speed2'));
   setRandom(load('random') !== '0');
   setSound(load('sound') !== '0');
   resetGame();
@@ -569,7 +581,7 @@ function init() {
   loopId = requestAnimationFrame(loop);
 }
 
-const RS = { round: 0, total: 8, score: 0, streak: 0, lives: 3, left: 0, tl: 25, timer: null, q: null, bits: [], hint: false, locked: false };
+const RS = { round: 0, total: 8, score: 0, streak: 0, lives: 3, left: 0, tl: 40, timer: null, q: null, bits: [], hint: false, locked: false };
 const bin8 = (n) => n.toString(2).padStart(8, '0');
 const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
@@ -598,7 +610,7 @@ function rsTick() {
 function rsStats() {
   $('#rsRound').textContent = `${Math.min(RS.round, RS.total)}/${RS.total}`;
   $('#rsScore').textContent = RS.score;
-  $('#rsLives').textContent = '\u2764'.repeat(RS.lives) + '\u{1F5A4}'.repeat(3 - RS.lives);
+  $('#rsLives').textContent = 'NYAWA ' + '\u25CF'.repeat(RS.lives) + '\u25CB'.repeat(3 - RS.lives);
   $('#rsStreak').textContent = 'STREAK x' + RS.streak;
 }
 function rsRender() {
@@ -606,7 +618,7 @@ function rsRender() {
   const rows = q.disks.map((d, i) => {
     if (i === q.dead) {
       const btns = RS.bits.map((b, n) => `<button class="rs-bit ${b ? 'on' : ''}" data-n="${n}">${b}</button>`).join('');
-      return `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} \u{1F4A5}<small>HANCUR: isi ulang!</small></div><div class="rs-bits">${btns}</div></div>`;
+      return `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} <small>HANCUR: isi ulang!</small></div><div class="rs-bits">${btns}</div></div>`;
     }
     const lbl = d.par ? 'PARITY' : 'DATA "' + String.fromCharCode(d.v) + '"';
     return `<div class="rs-row ${d.par ? 'par' : ''}"><div class="rs-lbl">Disk ${i + 1}<small>${lbl}</small></div><div class="rs-bits">${[...bin8(d.v)].map((c) => `<b>${c}</b>`).join('')}</div></div>`;
@@ -628,7 +640,7 @@ function rsCheck() {
   RS.locked = true; clearInterval(RS.timer);
   const pts = Math.round((100 + RS.left * 5) * (1 + RS.streak * 0.25) * (RS.hint ? 0.5 : 1));
   RS.score += pts; RS.streak++; sfx.ok(); rsStats(); floatText('+' + pts, $('#rsScore'));
-  $('#rsMsg').textContent = `\u2705 Benar! +${pts} poin`;
+  $('#rsMsg').textContent = `Benar! +${pts} poin`;
   setTimeout(rsNext, 1400);
 }
 function rsWrong(msg) {
@@ -636,14 +648,14 @@ function rsWrong(msg) {
   const b = $('#rsBoard'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400);
   if (RS.lives <= 0) {
     RS.locked = true; clearInterval(RS.timer);
-    $('#rsMsg').textContent = '\u274C ' + msg;
+    $('#rsMsg').textContent = '' + msg;
     return setTimeout(() => rsEnd(false), 900);
   }
   if (RS.left <= 0) {
     RS.locked = true; clearInterval(RS.timer);
-    $('#rsMsg').textContent = `\u23F0 Waktu habis! Jawabannya ${bin8(RS.q.ans)}`;
+    $('#rsMsg').textContent = `Waktu habis! Jawabannya ${bin8(RS.q.ans)}`;
     setTimeout(rsNext, 1800);
-  } else $('#rsMsg').textContent = '\u274C ' + msg;
+  } else $('#rsMsg').textContent = '' + msg;
 }
 function rsEnd(done) {
   clearInterval(RS.timer);
@@ -683,7 +695,7 @@ function burst(el, emoji, n = 8) {
   const r = el.getBoundingClientRect();
   for (let i = 0; i < n; i++) {
     const s = document.createElement('div'), a = Math.random() * Math.PI * 2, d = 40 + Math.random() * 70;
-    s.className = 'particle'; s.textContent = emoji;
+    s.className = 'particle'; s.textContent = '\u25A0'; s.style.fontSize = '14px'; s.style.color = ['#ffe44d', '#f5a7c6', '#b8a7f5', '#a8e6cf', '#e8813a'][i % 5];
     s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height / 2 + 'px';
     s.style.setProperty('--dx', Math.cos(a) * d + 'px'); s.style.setProperty('--dy', Math.sin(a) * d - 30 + 'px');
     document.body.appendChild(s); setTimeout(() => s.remove(), 900);
@@ -703,7 +715,7 @@ function fxInit() {
   });
 }
 
-const D = { round: 0, max: 7, need: 3, tl: 20, left: 0, wins: [0, 0], bits: [], stun: [0, 0], q: null, timer: null, locked: true };
+const D = { round: 0, max: 7, need: 3, tl: 35, left: 0, wins: [0, 0], bits: [], stun: [0, 0], q: null, timer: null, locked: true };
 const KEYS = [['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK'], ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8']];
 const KEYLBL = [['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'], ['1', '2', '3', '4', '5', '6', '7', '8']];
 
@@ -744,19 +756,19 @@ function duTick() {
   if (redraw) duRender();
   if (D.left <= 0) {
     D.locked = true; clearInterval(D.timer); sfx.fail();
-    $('#duMsg').textContent = `\u23F0 Waktu habis! Jawabannya ${bin8(D.q.ans)}`; setTimeout(duNext, 1900);
+    $('#duMsg').textContent = `Waktu habis! Jawabannya ${bin8(D.q.ans)}`; setTimeout(duNext, 1900);
   }
 }
 function duRender() {
   const q = D.q;
   $('#duRound').textContent = D.round;
   $('#duPuzzle').innerHTML = q.disks.map((d, i) => i === q.dead
-    ? `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} \u{1F4A5}<small>HANCUR</small></div><div class="rs-bits"><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b></div></div>`
+    ? `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} <small>HANCUR</small></div><div class="rs-bits"><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b><b class="qm">?</b></div></div>`
     : `<div class="rs-row ${d.par ? 'par' : ''}"><div class="rs-lbl">Disk ${i + 1}<small>${d.par ? 'PARITY' : 'DATA "' + String.fromCharCode(d.v) + '"'}</small></div><div class="rs-bits">${[...bin8(d.v)].map((c) => `<b>${c}</b>`).join('')}</div></div>`).join('');
   $('#duPlayers').innerHTML = [0, 1].map((p) => {
     const v = parseInt(D.bits[p].join(''), 2);
     const btns = D.bits[p].map((b, n) => `<button class="rs-bit ${b ? 'on' : ''}" data-p="${p}" data-n="${n}">${b}<kbd>${KEYLBL[p][n]}</kbd></button>`).join('');
-    return `<div class="du-p p${p} ${D.stun[p] > 0 ? 'stun' : ''}"><div class="du-ph"><b>PLAYER ${p + 1}</b><span>${'\u2B50'.repeat(D.wins[p])}${'\u2606'.repeat(D.need - D.wins[p])}</span></div><div class="rs-bits">${btns}</div><div class="rs-prev">${D.stun[p] > 0 ? '\u{1F635} STUN!' : hex2(v) + ' = ' + v}</div><button class="btn ${p ? 'pink' : 'blue'}" data-submit="${p}">${p ? 'ENTER' : 'SPASI'} \u2714 KIRIM</button></div>`;
+    return `<div class="du-p p${p} ${D.stun[p] > 0 ? 'stun' : ''}"><div class="du-ph"><b>PLAYER ${p + 1}</b><span>${'\u25CF'.repeat(D.wins[p])}${'\u25CB'.repeat(D.need - D.wins[p])}</span></div><div class="rs-bits">${btns}</div><div class="rs-prev">${D.stun[p] > 0 ? 'STUN!' : hex2(v) + ' = ' + v}</div><button class="btn ${p ? 'pink' : 'blue'}" data-submit="${p}">${p ? 'ENTER' : 'SPASI'} KIRIM</button></div>`;
   }).join('');
 }
 function duToggle(p, n) {
@@ -767,8 +779,8 @@ function duSubmit(p) {
   if (D.locked || D.stun[p] > 0) return;
   if (parseInt(D.bits[p].join(''), 2) === D.q.ans) {
     D.locked = true; clearInterval(D.timer); D.wins[p]++; sfx.ok();
-    $('#duMsg').textContent = `\u{1F3C6} PLAYER ${p + 1} MENANG RONDE ${D.round}!`; duRender();
-    burst($$('.du-p')[p], '\u2B50', 12); setTimeout(duNext, 1700);
+    $('#duMsg').textContent = `PLAYER ${p + 1} MENANG RONDE ${D.round}!`; duRender();
+    burst($$('.du-p')[p], '\u25A0', 12); setTimeout(duNext, 1700);
   } else {
     D.stun[p] = 2000; sfx.fail(); duRender();
     floatText('SALAH! STUN 2 dtk', $$('.du-p')[p], '#e04b3a');
@@ -825,7 +837,7 @@ function tourBoard() {
   T.active = false;
   const r = [...T.players].sort((a, b) => b.score - a.score), hgt = [150, 110, 80];
   $('#podium').innerHTML = [1, 0, 2].filter((i) => r[i]).map((i) =>
-    `<div class="pod p${i}"><div class="pod-n">${i === 0 ? '\u{1F451}<br>' : ''}${esc(r[i].name)}<small>${r[i].score}</small></div><div class="pod-bar" style="height:${hgt[i]}px;animation-delay:${(2 - i) * .35}s">${i + 1}</div></div>`).join('');
+    `<div class="pod p${i}"><div class="pod-n">${i === 0 ? '' : ''}${esc(r[i].name)}<small>${r[i].score}</small></div><div class="pod-bar" style="height:${hgt[i]}px;animation-delay:${(2 - i) * .35}s">${i + 1}</div></div>`).join('');
   $('#boardList').innerHTML = r.map((p, i) => `<div class="stat ${['yellow', 'mint', 'purple'][i] || 'cream'}"><span>#${i + 1} ${esc(p.name)}</span><b>${p.score}</b></div>`).join('');
   showScreen('startScreen'); $('#ovBoard').hidden = false; sfx.win(); confetti();
 }
@@ -839,7 +851,10 @@ function tourInit() {
 
 const NET = { peer: null, host: false, code: '', id: '', name: '', conns: {}, hc: null };
 let OG = null, lastEvt = 0, lastPhase = '';
-const HOST = { ans: 0, stun: {}, cd: {}, timer: null, seq: 0, evt: null, gen: 0 };
+const TOK = Math.random().toString(36).slice(2, 12);
+let OLJ = false;
+const olBusy = (on) => { $('#olJoin').disabled = on; $('#olCreate').disabled = on; };
+const HOST = { toks: {}, ans: 0, stun: {}, cd: {}, timer: null, seq: 0, evt: null, gen: 0 };
 const MAXP = 8, CODECH = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ORDER = [['r1', 0], ['r1', 1], ['r1', 2], ['r1', 3], ['r2', 0], ['r2', 1], ['fin', 0]];
 const genCode = () => Array.from({ length: 4 }, () => CODECH[Math.floor(Math.random() * CODECH.length)]).join('');
@@ -847,6 +862,7 @@ const pname = (id) => ((OG && OG.players.find((p) => p.id === id)) || {}).name |
 
 function olStatus(t, bad) { const s = $('#olStatus'); s.textContent = t; s.classList.toggle('bad', !!bad); }
 function olOpen() {
+  OLJ = false; olBusy(false);
   $('#olName').value = load('olname') || ''; olStatus('');
   $('#ovOnline').hidden = false; ($('#olCode').value ? $('#olName') : $('#olName')).focus();
 }
@@ -857,10 +873,12 @@ function olName() {
 }
 function olReady() { if (typeof Peer === 'undefined') { olStatus('PeerJS belum termuat. Cek internet lalu muat ulang halaman, atau main di mode lokal (XOR Duel / Turnamen).', 1); return false; } return true; }
 function olCreate() {
+  if ($('#olCreate').disabled || NET.peer) return;
   const name = olName(); if (!name || !olReady()) return;
-  olStatus('Membuat room...');
+  olBusy(true); olStatus('Membuat room...');
   const code = genCode(), peer = new Peer('raidshield-' + code);
   peer.on('open', () => {
+    olBusy(false); HOST.toks = {};
     Object.assign(NET, { peer, host: true, code, id: 'host', name, conns: {} });
     OG = { phase: 'lobby', mode: 'duel', host: 'host', players: [{ id: 'host', name }], names: { host: name } };
     $('#ovOnline').hidden = true; olEnter();
@@ -870,29 +888,31 @@ function olCreate() {
     c.on('close', () => hostDrop(c.peer)); c.on('error', () => hostDrop(c.peer));
   });
   peer.on('error', (e) => {
-    if (e.type === 'unavailable-id') { try { peer.destroy(); } catch (x) {} olCreate(); }
-    else if (!NET.peer) olStatus('Gagal membuat room: ' + e.type, 1);
+    if (e.type === 'unavailable-id') { try { peer.destroy(); } catch (x) {} olBusy(false); olCreate(); }
+    else if (!NET.peer) { olBusy(false); olStatus('Gagal membuat room: ' + e.type, 1); }
   });
 }
 function olJoin() {
+  if (OLJ || NET.peer) return;
   const name = olName(), code = $('#olCode').value.trim().toUpperCase();
   if (!name || !olReady()) return;
   if (code.length !== 4) return olStatus('Kode room terdiri dari 4 huruf.', 1);
+  OLJ = true; olBusy(true);
   olStatus('Menyambung ke room ' + code + '...');
   const peer = new Peer(); let done = false;
-  const fail = (t) => { if (!done) { olStatus(t, 1); try { peer.destroy(); } catch (e) {} } };
+  const fail = (t) => { OLJ = false; olBusy(false); if (!done) { olStatus(t, 1); try { peer.destroy(); } catch (e) {} } };
   const to = setTimeout(() => fail('Room tidak ditemukan atau koneksi terlalu lambat.'), 12000);
   peer.on('open', () => {
     const c = peer.connect('raidshield-' + code, { reliable: true });
-    c.on('open', () => c.send({ t: 'hello', name }));
+    c.on('open', () => c.send({ t: 'hello', name, tok: TOK }));
     c.on('data', (m) => {
       if (m.t === 'welcome') {
-        clearTimeout(to); done = true;
+        clearTimeout(to); done = true; OLJ = false; olBusy(false);
         Object.assign(NET, { peer, host: false, code, id: m.id, name, hc: c }); $('#ovOnline').hidden = true; olEnter();
       } else if (m.t === 'deny') { clearTimeout(to); fail(m.why); }
       else clientMsg(m);
     });
-    c.on('close', () => { if (done) olLeave('Koneksi ke host terputus.'); });
+    c.on('close', () => { if (done && NET.hc === c) olLeave('Koneksi ke host terputus.'); });
   });
   peer.on('error', (e) => { clearTimeout(to); fail(e.type === 'peer-unavailable' ? 'Room ' + code + ' tidak ditemukan.' : 'Gagal: ' + e.type); });
 }
@@ -925,10 +945,17 @@ function chatAdd(from, text) {
 function hostMsg(c, m) {
   if (m.t === 'hello') {
     if (!OG || OG.phase !== 'lobby') return c.send({ t: 'deny', why: 'Game sedang berjalan, coba lagi setelah selesai.' });
+    const tok = String(m.tok || '').slice(0, 24);
+    const dup = tok && Object.keys(HOST.toks).find((k) => HOST.toks[k] === tok && NET.conns[k]);
+    if (dup) {   // pemain yang sama menekan GABUNG berkali-kali: pakai koneksi terbaru saja
+      const old = NET.conns[dup]; delete NET.conns[dup]; delete HOST.toks[dup];
+      OG.players = OG.players.filter((p) => p.id !== dup); delete OG.names[dup];
+      try { old.close(); } catch (e) {}
+    }
     if (OG.players.length >= MAXP) return c.send({ t: 'deny', why: 'Room penuh (maksimal 8 pemain).' });
     const name = String(m.name || 'Pemain').slice(0, 12);
-    NET.conns[c.peer] = c; OG.players.push({ id: c.peer, name }); OG.names[c.peer] = name;
-    c.send({ t: 'welcome', id: c.peer }); sys(`${name} bergabung`); push();
+    NET.conns[c.peer] = c; HOST.toks[c.peer] = tok; OG.players.push({ id: c.peer, name }); OG.names[c.peer] = name;
+    c.send({ t: 'welcome', id: c.peer }); if (!dup) sys(`${name} bergabung`); push();
   } else if (NET.conns[c.peer]) hostAct(c.peer, m);
 }
 function hostAct(id, m) {
@@ -982,7 +1009,7 @@ function nextRound() {
   }
   M.round++; const q = genPuzzle(); HOST.ans = q.ans; M.q = { disks: q.disks, dead: q.dead };
   M.bits = {}; M.ids.forEach((i) => (M.bits[i] = Array(8).fill(0)));
-  HOST.stun = {}; HOST.cd = {}; M.left = 25; M.msg = '';
+  HOST.stun = {}; HOST.cd = {}; M.left = 40; M.msg = '';
   OG.phase = 'count'; let c = 3; OG.cnt = c; push();
   const step = () => {
     if (g !== HOST.gen) return;
@@ -1015,18 +1042,18 @@ function hAttack(id, to) {
   HOST.cd[id] = now + 6000;
   [0, 1, 2, 3, 4, 5, 6, 7].sort(() => Math.random() - 0.5).slice(0, 3).forEach((n) => (M.bits[to][n] ^= 1));
   HOST.stun[to] = Math.max(HOST.stun[to] || 0, now + 800);
-  M.msg = `\u{1F4A5} ${pname(id)} merusak disk ${pname(to)}!`; HOST.evt = { n: ++HOST.seq, k: 'hit', from: id, to }; push();
+  M.msg = `${pname(id)} merusak disk ${pname(to)}!`; HOST.evt = { n: ++HOST.seq, k: 'hit', from: id, to }; push();
 }
 function endRound(w) {
   clearInterval(HOST.timer); const M = OG.match, g = HOST.gen; OG.phase = 'between';
-  M.msg = w ? `\u{1F3C6} ${pname(w)} menang ronde ${M.round}!` : `\u23F0 Waktu habis! Jawabannya ${bin8(HOST.ans)}`;
+  M.msg = w ? `${pname(w)} menang ronde ${M.round}!` : `Waktu habis! Jawabannya ${bin8(HOST.ans)}`;
   HOST.evt = { n: ++HOST.seq, k: w ? 'win' : 'time', to: w }; M.left = 0; push();
   setTimeout(() => g === HOST.gen && nextRound(), 2200);
 }
 function endMatch(w) {
   clearInterval(HOST.timer); const g = ++HOST.gen; OG.match.winner = w;
   if (OG.mode === 'duel') { OG.phase = 'over'; OG.champ = w; return push(); }
-  OG.phase = 'matchend'; OG.match.msg = `\u2705 ${pname(w)} lolos ke babak berikutnya!`; tourPlace(w); push();
+  OG.phase = 'matchend'; OG.match.msg = `${pname(w)} lolos ke babak berikutnya!`; tourPlace(w); push();
   setTimeout(() => g === HOST.gen && tourAdvance(), 3500);
 }
 const alive = (x) => (x && OG.players.some((p) => p.id === x) ? x : null);
@@ -1043,7 +1070,7 @@ function tourAdvance() {
 }
 function hostDrop(id) {
   if (!NET.conns[id]) return;
-  const nm = pname(id); delete NET.conns[id]; OG.players = OG.players.filter((p) => p.id !== id); sys(`${nm} keluar`);
+  const nm = pname(id); delete NET.conns[id]; delete HOST.toks[id]; OG.players = OG.players.filter((p) => p.id !== id); sys(`${nm} keluar`);
   const M = OG.match;
   if (M && M.ids.includes(id) && ['count', 'play', 'between'].includes(OG.phase)) {
     M.ids = M.ids.filter((i) => i !== id); delete M.bits[id];
@@ -1052,7 +1079,7 @@ function hostDrop(id) {
   push();
 }
 
-function olBar(left) { const b = $('#olTime'); if (b) { b.style.width = Math.max(0, left / 25 * 100) + '%'; b.parentNode.classList.toggle('low', left < 6); } }
+function olBar(left) { const b = $('#olTime'); if (b) { b.style.width = Math.max(0, left / 40 * 100) + '%'; b.parentNode.classList.toggle('low', left < 6); } }
 function olLink() { return /^https?:/.test(location.protocol) ? location.origin + location.pathname + '?room=' + NET.code : ''; }
 function olInvite(kind) {
   const link = olLink(), txt = `Ayo mabar RAID-Shield! Kode room: ${NET.code}` + (link ? `\n${link}` : '');
@@ -1065,9 +1092,9 @@ function bracketHTML(B) {
   const bx = (id) => `<div class="bx ${id ? 'c' + ci(id) : 'bye'}">${id ? esc(pname(id)) : '\u2014'}</div>`;
   const cur = B.cur != null ? ORDER[B.cur] : null, act2 = (r, i) => (cur && cur[0] === r && cur[1] === i ? 'live' : '');
   const pair = (a, i0, r, mi) => `<div class="pair ${act2(r, mi)}">${bx(a[i0])}${bx(a[i0 + 1])}</div>`;
-  return `<div class="br-wrap"><div class="br-head"><div class="br-title">\u{1F3C6} BAGAN TURNAMEN</div><div class="br-sub">sistem gugur \u00B7 menang 2 ronde</div></div><div class="bracket">
+  return `<div class="br-wrap"><div class="br-head"><div class="br-title">BAGAN TURNAMEN</div><div class="br-sub">sistem gugur \u00B7 menang 2 ronde</div></div><div class="bracket">
     <div class="half"><div class="bcol">${pair(B.r1, 0, 'r1', 0)}${pair(B.r1, 2, 'r1', 1)}</div><div class="bcol">${pair(B.r2, 0, 'r2', 0)}</div></div>
-    <div class="fincol">${bx(B.fin[0])}<div class="finbadge ${act2('fin', 0)}">FINAL</div>${bx(B.fin[1])}${B.champ ? `<div class="bx champ">\u{1F3C6} ${esc(pname(B.champ))}</div>` : ''}</div>
+    <div class="fincol">${bx(B.fin[0])}<div class="finbadge ${act2('fin', 0)}">FINAL</div>${bx(B.fin[1])}${B.champ ? `<div class="bx champ">${esc(pname(B.champ))}</div>` : ''}</div>
     <div class="half rev"><div class="bcol">${pair(B.r1, 4, 'r1', 2)}${pair(B.r1, 6, 'r1', 3)}</div><div class="bcol">${pair(B.r2, 2, 'r2', 1)}</div></div></div></div>`;
 }
 function olRender() {
@@ -1076,33 +1103,33 @@ function olRender() {
   $('#rmCode').textContent = NET.code;
   if (OG.phase === 'lobby') {
     h += `<div class="rm-code">KODE ROOM<b>${NET.code}</b></div>
-      <div class="row"><button class="btn mint" data-ol="copy">\u{1F4CB} Salin undangan</button><button class="btn green" data-ol="wa">\u{1F4AC} WhatsApp</button><button class="btn purple" data-ol="share">\u{1F4E4} Bagikan</button></div>
+      <div class="row"><button class="btn mint" data-ol="copy">Salin undangan</button><button class="btn green" data-ol="wa">WhatsApp</button><button class="btn purple" data-ol="share">Bagikan</button></div>
       <p class="set-label">Pemain (${OG.players.length}/${MAXP})</p>
-      <div class="rm-players">${OG.players.map((p) => `<span class="pl ${p.id === me ? 'me' : ''}">${p.id === OG.host ? '\u{1F451} ' : ''}${esc(p.name)}</span>`).join('')}</div>`;
+      <div class="rm-players">${OG.players.map((p) => `<span class="pl ${p.id === me ? 'me' : ''}">${p.id === OG.host ? '' : ''}${esc(p.name)}</span>`).join('')}</div>`;
     h += isH
-      ? `<p class="set-label">Mode permainan</p><div class="row"><button class="btn ${OG.mode === 'duel' ? 'yellow' : 'cream'}" data-ol="mode" data-m="duel">\u2694 DUEL 2-4</button><button class="btn ${OG.mode === 'tour' ? 'yellow' : 'cream'}" data-ol="mode" data-m="tour">\u{1F3C6} TURNAMEN 2-8</button></div><button class="btn big green" data-ol="start">MULAI!</button>`
+      ? `<p class="set-label">Mode permainan</p><div class="row"><button class="btn ${OG.mode === 'duel' ? 'yellow' : 'cream'}" data-ol="mode" data-m="duel">DUEL 2-4</button><button class="btn ${OG.mode === 'tour' ? 'yellow' : 'cream'}" data-ol="mode" data-m="tour">TURNAMEN 2-8</button></div><button class="btn big green" data-ol="start">MULAI!</button>`
       : `<p class="rs-msg">Mode: <b>${OG.mode === 'duel' ? 'DUEL' : 'TURNAMEN'}</b> \u00B7 menunggu host memulai...</p>`;
   } else {
     if (OG.br) h += bracketHTML(OG.br);
     if (M && M.q) {
       const inM = M.ids.includes(me), q = M.q;
       h += `<p class="rs-q"><b>${M.ids.map((i) => esc(pname(i))).join(' vs ')}</b> \u00B7 ronde ${M.round} \u00B7 ${M.need} kemenangan${inM ? '' : ' \u00B7 kamu menonton'}<br>Disk ${q.dead + 1} hancur! Isi XOR-nya paling cepat, atau rusakkan disk lawan!</p>
-        <div class="mini-bar rs-time"><b id="olTime" style="width:${Math.max(0, M.left / 25 * 100)}%"></b></div>`;
+        <div class="mini-bar rs-time"><b id="olTime" style="width:${Math.max(0, M.left / 40 * 100)}%"></b></div>`;
       h += q.disks.map((d, i) => i === q.dead
-        ? `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} \u{1F4A5}<small>HANCUR</small></div><div class="rs-bits">${'<b class="qm">?</b>'.repeat(8)}</div></div>`
+        ? `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} <small>HANCUR</small></div><div class="rs-bits">${'<b class="qm">?</b>'.repeat(8)}</div></div>`
         : `<div class="rs-row ${d.par ? 'par' : ''}"><div class="rs-lbl">Disk ${i + 1}<small>${d.par ? 'PARITY' : 'DATA "' + String.fromCharCode(d.v) + '"'}</small></div><div class="rs-bits">${[...bin8(d.v)].map((c) => `<b>${c}</b>`).join('')}</div></div>`).join('');
       h += `<div class="ol-cards">` + M.ids.map((id) => {
-        const mine = id === me, stun = (M.stunL || {})[id] > 0, st = '\u2B50'.repeat(M.wins[id]) + '\u2606'.repeat(Math.max(0, M.need - M.wins[id]));
+        const mine = id === me, stun = (M.stunL || {})[id] > 0, st = '\u25CF'.repeat(M.wins[id]) + '\u25CB'.repeat(Math.max(0, M.need - M.wins[id]));
         if (mine) {
           const b = M.bits[me] || Array(8).fill(0), v = parseInt(b.join(''), 2);
-          return `<div class="du-p p0 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))} (KAMU)</b><span>${st}</span></div><div class="rs-bits">${b.map((x, n) => `<button class="rs-bit ${x ? 'on' : ''}" data-ol="bit" data-n="${n}">${x}<kbd>${KEYLBL[0][n]}</kbd></button>`).join('')}</div><div class="rs-prev">${stun ? '\u{1F635} STUN!' : hex2(v) + ' = ' + v}</div><button class="btn blue" data-ol="submit" ${OG.phase !== 'play' ? 'disabled' : ''}>\u2714 KIRIM (SPASI)</button></div>`;
+          return `<div class="du-p p0 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))} (KAMU)</b><span>${st}</span></div><div class="rs-bits">${b.map((x, n) => `<button class="rs-bit ${x ? 'on' : ''}" data-ol="bit" data-n="${n}">${x}<kbd>${KEYLBL[0][n]}</kbd></button>`).join('')}</div><div class="rs-prev">${stun ? 'STUN!' : hex2(v) + ' = ' + v}</div><button class="btn blue" data-ol="submit" ${OG.phase !== 'play' ? 'disabled' : ''}>KIRIM (SPASI)</button></div>`;
         }
         const cd = (M.cdL || {})[me] || 0, pr = (M.prog || {})[id] || 0;
-        return `<div class="du-p p1 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))}</b><span>${st}</span></div><div class="prog"><b style="width:${pr / 8 * 100}%"></b></div><div class="rs-prev">${stun ? '\u{1F635} STUN!' : 'progres ' + pr + '/8 bit benar'}</div>${inM ? `<button class="btn orange" data-ol="atk" data-to="${id}" ${cd > 0 || OG.phase !== 'play' ? 'disabled' : ''}>\u{1F4A5} RUSAKKAN DISK${cd > 0 ? ' (' + Math.ceil(cd / 1000) + 's)' : ''}</button>` : ''}</div>`;
+        return `<div class="du-p p1 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))}</b><span>${st}</span></div><div class="prog"><b style="width:${pr / 8 * 100}%"></b></div><div class="rs-prev">${stun ? 'STUN!' : 'progres ' + pr + '/8 bit benar'}</div>${inM ? `<button class="btn orange" data-ol="atk" data-to="${id}" ${cd > 0 || OG.phase !== 'play' ? 'disabled' : ''}>RUSAKKAN DISK${cd > 0 ? ' (' + Math.ceil(cd / 1000) + 's)' : ''}</button>` : ''}</div>`;
       }).join('') + `</div><div class="rs-msg">${esc(M.msg || '')}</div>`;
     }
     if (OG.phase === 'over') {
-      h += `<div class="rm-champ">\u{1F3C6} ${esc(pname(OG.champ))} JUARA!</div>` + (isH ? '<button class="btn big green" data-ol="lobby">KEMBALI KE LOBI</button>' : '<p class="rs-msg">Menunggu host...</p>');
+      h += `<div class="rm-champ">${esc(pname(OG.champ))} JUARA!</div>` + (isH ? '<button class="btn big green" data-ol="lobby">KEMBALI KE LOBI</button>' : '<p class="rs-msg">Menunggu host...</p>');
     }
   }
   $('#rmBody').innerHTML = h;
@@ -1111,8 +1138,8 @@ function olRender() {
   const e = OG.evt;
   if (e && e.n !== lastEvt) {
     lastEvt = e.n;
-    if (e.k === 'hit') { burst($('#rmBody'), '\u{1F4A5}', 8); if (e.to === me) { alarm(); sfx.fail(); floatText('DISKMU RUSAK!', $('#rmBody'), '#e04b3a'); } else sfx.ok(); }
-    else if (e.k === 'win') { if (e.to === me) { sfx.win(); burst($('#rmBody'), '\u2B50', 12); } else sfx.ok(); }
+    if (e.k === 'hit') { burst($('#rmBody'), '\u25A0', 8); if (e.to === me) { alarm(); sfx.fail(); floatText('DISKMU RUSAK!', $('#rmBody'), '#e04b3a'); } else sfx.ok(); }
+    else if (e.k === 'win') { if (e.to === me) { sfx.win(); burst($('#rmBody'), '\u25A0', 12); } else sfx.ok(); }
     else if (e.k === 'wrong' && e.to === me) sfx.fail();
   }
   if (OG.phase === 'over' && lastPhase !== 'over') { sfx.win(); confetti(); }
