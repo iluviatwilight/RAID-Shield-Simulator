@@ -441,7 +441,6 @@ function gameOver(reason, dataLost = true) {
   setTimeout(() => { $('#ovOver').hidden = false; }, 500);
 }
 
-// skor maksimal = modal + penghasilan 29 hari + bonus; bintang 2 >= 70%, bintang 3 >= 88%
 function starCut(raid, ratio) {
   const max = START_MONEY + RAIDS[raid].income * (TARGET_DAY - 1) + WIN_BONUS;
   let t = Math.floor(max * ratio); while (t / max < ratio) t++; return t;
@@ -632,7 +631,7 @@ const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
 const CD = { timers: [] };
 function cdCancel() { CD.timers.forEach(clearTimeout); CD.timers = []; $('#cdCount').hidden = true; }
-// hitung mundur 3-2-1 (3 detik) lalu GO!; game baru dimulai saat GO!
+
 function countdown(done) {
   cdCancel();
   const el = $('#cdCount'); el.hidden = false;
@@ -646,18 +645,18 @@ function rsStart() {
   clearInterval(RS.timer);
   Object.assign(RS, { round: 0, score: 0, streak: 0, lives: 3, solved: 0, locked: true });
   RS.total = T.active ? 5 : 8;
-  RS.speed = T.active ? T.speed : GSPEED;   // kecepatan dikunci saat game dimulai
+  RS.speed = T.active ? T.speed : GSPEED; 
   $('#ovRescue').hidden = true; showScreen('rescueScreen');
   $('#rsBoard').innerHTML = ''; $('#rsPrev').textContent = ''; $('#rsMsg').textContent = '';
   $('#rsTime').style.width = '100%'; rsStats();
-  countdown(rsNext);   // soal baru muncul setelah hitung mundur 3 detik
+  countdown(rsNext); 
 }
 function rsNext() {
   clearInterval(RS.timer);
   if (RS.round >= RS.total) return rsEnd(true);
   RS.round++;
-  RS.lives = 3;   // solo & turnamen: 3 nyawa PER RONDE (diisi ulang tiap ronde, kesalahan di satu ronde tidak menghabisi ronde lain)
-  RS.tl = roundTime(RS.speed, RS.round, RS.total);   // ronde 1 = t0, makin cepat sampai ronde terakhir = t1
+  RS.lives = 3;
+  RS.tl = roundTime(RS.speed, RS.round, RS.total);
   RS.q = T.active ? T.puzzles[RS.round - 1] : genPuzzle(); 
   Object.assign(RS, { bits: Array(8).fill(0), left: RS.tl, hint: false, locked: false });
   $('#rsMsg').textContent = ''; $('#rsTime').style.width = '100%'; $('#rsTime').parentNode.classList.remove('low');
@@ -710,16 +709,15 @@ function rsCheck() {
 function rsWrong(msg) {
   RS.lives--; RS.streak = 0; sfx.fail(); alarm(); rsStats();
   const b = $('#rsBoard'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400);
-  if (RS.left <= 0) {   // waktu habis: ronde ini gagal (0 poin), lanjut ke ronde berikutnya
+  if (RS.left <= 0) { 
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Waktu habis! Jawabannya ${bin8(RS.q.ans)}`;
     return setTimeout(rsNext, 1800);
   }
-  if (RS.lives <= 0) {   // nyawa ronde habis
+  if (RS.lives <= 0) {
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Nyawa habis! Jawabannya ${bin8(RS.q.ans)}`;
-    // solo: game langsung berakhir (DATA HILANG); turnamen: ronde ini 0 poin, lanjut ke ronde berikutnya
-    return setTimeout(T.active ? rsNext : () => rsEnd(false), T.active ? 1800 : 1200);
+      return setTimeout(T.active ? rsNext : () => rsEnd(false), T.active ? 1800 : 1200);
   }
   $('#rsMsg').textContent = msg;
 }
@@ -1023,7 +1021,7 @@ function hostMsg(c, m) {
     if (!OG || OG.phase !== 'lobby') return c.send({ t: 'deny', why: 'Game sedang berjalan, coba lagi setelah selesai.' });
     const tok = String(m.tok || '').slice(0, 24);
     const dup = tok && Object.keys(HOST.toks).find((k) => HOST.toks[k] === tok && NET.conns[k]);
-    if (dup) {   // pemain yang sama menekan GABUNG berkali-kali: pakai koneksi terbaru saja
+    if (dup) {
       const old = NET.conns[dup]; delete NET.conns[dup]; delete HOST.toks[dup];
       OG.players = OG.players.filter((p) => p.id !== dup); delete OG.names[dup];
       try { old.close(); } catch (e) {}
@@ -1248,5 +1246,4 @@ function olInit() {
   const room = new URLSearchParams(location.search).get('room');   // link undangan: ?room=KODE
   if (room) { olOpen(); $('#olCode').value = room.toUpperCase().slice(0, 4); $('#olName').focus(); }
 }
-
 document.addEventListener('DOMContentLoaded', init);
