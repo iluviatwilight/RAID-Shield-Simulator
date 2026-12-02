@@ -6,14 +6,20 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const TARGET_DAY = 30;
 const START_MONEY = 1500;
 const REPLACE_COST = 100;
-const TL = 30; 
+const TL = 30;   // waktu cadangan per ronde (detik); waktu sebenarnya diatur lewat SPEEDS di bawah
+// Mode kecepatan (santai / normal / cepat), dipakai semua mode game.
+//  day     : lama 1 hari di game simulasi (ms)
+//  rebuild : lama rebuild data di game simulasi (ms)
+//  t0, t1  : waktu ronde pertama -> ronde terakhir (detik) di Solo, Turnamen, dan Mabar Online
+//  duel    : waktu per ronde yang TETAP sama di Mabar Lokal Duel (detik)
 const SPEEDS = {
   santai: { label: 'SANTAI', day: 5000, rebuild: 3500, t0: 30, t1: 25, duel: 30 },
   normal: { label: 'NORMAL', day: 3500, rebuild: 3000, t0: 29, t1: 24, duel: 29 },
   cepat:  { label: 'CEPAT',  day: 2500, rebuild: 2500, t0: 28, t1: 23, duel: 28 },
 };
-let simSpeed = 'normal';
-let GSPEED = 'normal'; 
+let simSpeed = 'normal';   // kecepatan game simulasi (Pengaturan)
+let GSPEED = 'normal';     // kecepatan Solo / Duel / Turnamen (dipilih sebelum main)
+// waktu ronde ke-i dari n ronde: turun merata dari t0 ke t1, dibulatkan ke detik
 function roundTime(key, i, n) {
   const c = SPEEDS[key] || SPEEDS.normal;
   return n <= 1 ? c.t0 : Math.round(c.t0 + (c.t1 - c.t0) * (Math.min(Math.max(i, 1), n) - 1) / (n - 1));
@@ -38,7 +44,7 @@ let logLines = [];
 
 function newState() {
   return {
-    raid: null, data: '', phase: 'idle',
+    raid: null, data: '', phase: 'idle',   // idle | processing | running | over
     paused: false, day: 1, money: START_MONEY, dayAcc: 0, heat: 0, backup: false,
     disks: Array.from({ length: 4 }, () => ({ state: 'ok', cells: Array(12).fill(null), prog: 0 })),
     layout: null,
@@ -97,6 +103,7 @@ const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>':
 
 function badCount() { return st.disks.filter((d) => d.state !== 'ok').length; }
 function render() {
+  // header
   const bad = badCount();
   const lost = st.phase === 'over' && st.lostReason;
   $('#statusText').textContent = 'STATUS: ' + (lost ? 'DATA LOST' : bad ? 'DEGRADED' : st.heat > 0 ? 'OVERHEAT' : 'OPTIMAL');
@@ -441,6 +448,7 @@ function gameOver(reason, dataLost = true) {
   setTimeout(() => { $('#ovOver').hidden = false; }, 500);
 }
 
+// skor maksimal = modal + penghasilan 29 hari + bonus; bintang 2 >= 70%, bintang 3 >= 88%
 function starCut(raid, ratio) {
   const max = START_MONEY + RAIDS[raid].income * (TARGET_DAY - 1) + WIN_BONUS;
   let t = Math.floor(max * ratio); while (t / max < ratio) t++; return t;
@@ -532,6 +540,7 @@ function setGSpeed(key) {
   GSPEED = key; store('gspeed', key);
   $$('#tourSpeed .btn').forEach((x) => x.classList.toggle('active', x.dataset.speed === key));
 }
+// dialog pilih kecepatan sebelum Solo / Duel mulai. kind: 'prog' (waktu makin cepat) atau 'flat' (waktu tetap)
 let speedCb = null;
 function openSpeed(kind, title, cb) {
   speedCb = cb; $('#spTitle').textContent = title;
@@ -631,7 +640,7 @@ const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
 const CD = { timers: [] };
 function cdCancel() { CD.timers.forEach(clearTimeout); CD.timers = []; $('#cdCount').hidden = true; }
-
+// hitung mundur 3-2-1 (3 detik) lalu GO!; game baru dimulai saat GO!
 function countdown(done) {
   cdCancel();
   const el = $('#cdCount'); el.hidden = false;
@@ -645,18 +654,18 @@ function rsStart() {
   clearInterval(RS.timer);
   Object.assign(RS, { round: 0, score: 0, streak: 0, lives: 3, solved: 0, locked: true });
   RS.total = T.active ? 5 : 8;
-  RS.speed = T.active ? T.speed : GSPEED; 
+  RS.speed = T.active ? T.speed : GSPEED;   // kecepatan dikunci saat game dimulai
   $('#ovRescue').hidden = true; showScreen('rescueScreen');
   $('#rsBoard').innerHTML = ''; $('#rsPrev').textContent = ''; $('#rsMsg').textContent = '';
   $('#rsTime').style.width = '100%'; rsStats();
-  countdown(rsNext); 
+  countdown(rsNext);   // soal baru muncul setelah hitung mundur 3 detik
 }
 function rsNext() {
   clearInterval(RS.timer);
   if (RS.round >= RS.total) return rsEnd(true);
   RS.round++;
-  RS.lives = 3;
-  RS.tl = roundTime(RS.speed, RS.round, RS.total);
+  RS.lives = 3;   // solo & turnamen: 3 nyawa PER RONDE (diisi ulang tiap ronde, kesalahan di satu ronde tidak menghabisi ronde lain)
+  RS.tl = roundTime(RS.speed, RS.round, RS.total);   // ronde 1 = t0, makin cepat sampai ronde terakhir = t1
   RS.q = T.active ? T.puzzles[RS.round - 1] : genPuzzle(); 
   Object.assign(RS, { bits: Array(8).fill(0), left: RS.tl, hint: false, locked: false });
   $('#rsMsg').textContent = ''; $('#rsTime').style.width = '100%'; $('#rsTime').parentNode.classList.remove('low');
@@ -709,15 +718,16 @@ function rsCheck() {
 function rsWrong(msg) {
   RS.lives--; RS.streak = 0; sfx.fail(); alarm(); rsStats();
   const b = $('#rsBoard'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400);
-  if (RS.left <= 0) { 
+  if (RS.left <= 0) {   // waktu habis: ronde ini gagal (0 poin), lanjut ke ronde berikutnya
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Waktu habis! Jawabannya ${bin8(RS.q.ans)}`;
     return setTimeout(rsNext, 1800);
   }
-  if (RS.lives <= 0) {
+  if (RS.lives <= 0) {   // nyawa ronde habis
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Nyawa habis! Jawabannya ${bin8(RS.q.ans)}`;
-      return setTimeout(T.active ? rsNext : () => rsEnd(false), T.active ? 1800 : 1200);
+    // solo: game langsung berakhir (DATA HILANG); turnamen: ronde ini 0 poin, lanjut ke ronde berikutnya
+    return setTimeout(T.active ? rsNext : () => rsEnd(false), T.active ? 1800 : 1200);
   }
   $('#rsMsg').textContent = msg;
 }
@@ -899,6 +909,7 @@ function tourNext(score) {
   sp.hidden = false; sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = ''; sfx.ok();
   setTimeout(() => { sp.hidden = true; if (T.active) rsStart(); }, 1900);
 }
+// peringkat kompetisi: skor sama = peringkat sama (SERI), peringkat berikutnya melompat (1, 2, 2, 4)
 function rankPlayers(players) {
   const sorted = [...players].sort((a, b) => b.score - a.score);
   const ranked = sorted.map((p) => ({ ...p, rank: 1 + sorted.filter((o) => o.score > p.score).length }));
@@ -945,12 +956,29 @@ function olName() {
   if (!n) { olStatus('Isi nama dulu ya.', 1); return ''; }
   store('olname', n); return n;
 }
+// Server ICE: STUN + TURN relay. TURN wajib supaya pemain beda jaringan (WiFi vs data seluler,
+// CGNAT, WiFi kampus) tetap bisa tersambung; tanpa TURN hanya jaringan yang sama yang berhasil.
+// TURN memakai akun Metered milik sendiri (paket Free Trial, 500 MB/bulan).
+const TURN_USER = 'e817692eba6e83e491d80d90', TURN_PASS = 'U/IY6rX439z70shZ';
+const PEER_OPTS = {
+  config: {
+    iceCandidatePoolSize: 4,
+    iceServers: [
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'turn:global.relay.metered.ca:80', username: TURN_USER, credential: TURN_PASS },
+      { urls: 'turn:global.relay.metered.ca:80?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+      { urls: 'turn:global.relay.metered.ca:443', username: TURN_USER, credential: TURN_PASS },
+      { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: TURN_USER, credential: TURN_PASS },
+    ],
+  },
+};
 function olReady() { if (typeof Peer === 'undefined') { olStatus('PeerJS belum termuat. Cek internet lalu muat ulang halaman, atau main di mode lokal (XOR Duel / Turnamen).', 1); return false; } return true; }
 function olCreate() {
   if ($('#olCreate').disabled || NET.peer) return;
   const name = olName(); if (!name || !olReady()) return;
   olBusy(true); olStatus('Membuat room...');
-  const code = genCode(), peer = new Peer('raidshield-' + code);
+  const code = genCode(), peer = new Peer('raidshield-' + code, PEER_OPTS);
   peer.on('open', () => {
     olBusy(false); HOST.toks = {};
     Object.assign(NET, { peer, host: true, code, id: 'host', name, conns: {} });
@@ -973,9 +1001,10 @@ function olJoin() {
   if (code.length !== 4) return olStatus('Kode room terdiri dari 4 huruf.', 1);
   OLJ = true; olBusy(true);
   olStatus('Menyambung ke room ' + code + '...');
-  const peer = new Peer(); let done = false;
+  const peer = new Peer(undefined, PEER_OPTS); let done = false;
   const fail = (t) => { OLJ = false; olBusy(false); if (!done) { olStatus(t, 1); try { peer.destroy(); } catch (e) {} } };
-  const to = setTimeout(() => fail('Room tidak ditemukan atau koneksi terlalu lambat.'), 12000);
+  // lewat jaringan berbeda, negosiasi via TURN bisa lebih lama, jadi timeout diperpanjang
+  const to = setTimeout(() => fail('Gagal tersambung ke room ' + code + '. Pastikan kode benar dan host masih membuka room, lalu coba lagi.'), 25000);
   peer.on('open', () => {
     const c = peer.connect('raidshield-' + code, { reliable: true });
     c.on('open', () => c.send({ t: 'hello', name, tok: TOK }));
@@ -987,14 +1016,24 @@ function olJoin() {
       else clientMsg(m);
     });
     c.on('close', () => { if (done && NET.hc === c) olLeave('Koneksi ke host terputus.'); });
+    c.on('error', () => { if (!done) { clearTimeout(to); fail('Koneksi ke room gagal. Coba lagi.'); } });
   });
   peer.on('error', (e) => { clearTimeout(to); fail(e.type === 'peer-unavailable' ? 'Room ' + code + ' tidak ditemukan.' : 'Gagal: ' + e.type); });
 }
 function olEnter() {
   $('#chatLog').innerHTML = ''; lastEvt = 0; lastPhase = '';
   chatAdd('', 'Selamat datang! Bagikan kode room ke temanmu.'); showScreen('roomScreen'); olRender();
+  wakeOn();
 }
+// HP yang layarnya mati / tab-nya di background memutus koneksi WebRTC, jadi layar ditahan tetap menyala selama di room
+let wakeLock = null;
+async function wakeOn() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+}
+function wakeOff() { try { wakeLock && wakeLock.release(); } catch (e) {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && NET.peer) wakeOn(); });
 function olLeave(msg) {
+  wakeOff();
   clearInterval(HOST.timer); HOST.gen++;
   try { NET.peer && NET.peer.destroy(); } catch (e) {}
   Object.assign(NET, { peer: null, host: false, conns: {}, hc: null, code: '' }); OG = null;
@@ -1021,7 +1060,7 @@ function hostMsg(c, m) {
     if (!OG || OG.phase !== 'lobby') return c.send({ t: 'deny', why: 'Game sedang berjalan, coba lagi setelah selesai.' });
     const tok = String(m.tok || '').slice(0, 24);
     const dup = tok && Object.keys(HOST.toks).find((k) => HOST.toks[k] === tok && NET.conns[k]);
-    if (dup) {
+    if (dup) {   // pemain yang sama menekan GABUNG berkali-kali: pakai koneksi terbaru saja
       const old = NET.conns[dup]; delete NET.conns[dup]; delete HOST.toks[dup];
       OG.players = OG.players.filter((p) => p.id !== dup); delete OG.names[dup];
       try { old.close(); } catch (e) {}
@@ -1246,4 +1285,5 @@ function olInit() {
   const room = new URLSearchParams(location.search).get('room');   // link undangan: ?room=KODE
   if (room) { olOpen(); $('#olCode').value = room.toUpperCase().slice(0, 4); $('#olName').focus(); }
 }
+
 document.addEventListener('DOMContentLoaded', init);
