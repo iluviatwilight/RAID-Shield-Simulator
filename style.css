@@ -494,3 +494,27 @@ body.dark .raid-btn .rb-meta{color:#555}
 .btn.guide:not(:disabled),.disk .buy{animation:nudge 1.3s ease-in-out infinite}
 
 .modal.small .btn.big small{display:block;font:700 11px var(--f-mono);opacity:.75;margin-top:4px;letter-spacing:0}
+/* ---------- Revisi v2: ikon, bantuan bertab, peringkat seri ---------- */
+.ic{width:1.25em;height:1.25em;vertical-align:-.28em;margin:0 .12em;flex:none;overflow:visible}
+.btn.big .ic{width:1.1em;height:1.1em;margin-right:.3em}
+.du-ph .ic{width:1.5em;height:1.5em}
+.pod-n .ic{display:block;margin:0 auto 4px;width:28px;height:28px}
+.rm-champ .ic,.br-title .ic,.bx.champ .ic{width:1.3em;height:1.3em}
+.help-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
+.help-tabs .btn{flex:1;min-width:88px}
+.help-pane{display:flex;flex-direction:column;gap:12px}
+.help-pane[hidden]{display:none}
+.score-tbl{width:100%;border-collapse:separate;border-spacing:0;font:700 12px var(--f-mono);margin:8px 0}
+.score-tbl th,.score-tbl td{border:2px solid #111;padding:6px 8px;text-align:center;background:#fffaf0;color:#111;margin:0}
+.score-tbl th{background:var(--yellow)}
+.box .note{font-size:12px;opacity:.8}
+.tie{font-style:normal;font:700 9px var(--f-mono);background:#fff;color:#111;border:2px solid #111;border-radius:999px;padding:1px 7px;margin-left:8px;vertical-align:middle}
+.tie-note{font:700 11px var(--f-mono);text-align:center;opacity:.8;margin-top:4px}
+.pod{width:auto;flex:1 1 0;max-width:31%;min-width:0}
+.mode-grid .btn .ic{width:28px;height:28px;margin:0 0 3px}
+.btn.big .ic{width:1.3em;height:1.3em}
+
+/* mode kecepatan */
+#spRow{display:grid;gap:10px;margin:6px 0 12px}
+#spRow .btn.big{width:100%}
+.row .btn small{display:block;font:700 10px var(--f-mono);opacity:.75;margin-top:2px;letter-spacing:0}

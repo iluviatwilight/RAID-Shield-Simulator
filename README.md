@@ -185,4 +185,7 @@ Mabar Online tidak punya server game sendiri. Pemain dipertemukan lewat server p
 ## Lisensi
 
 MIT. Detailnya ada di file [LICENSE](LICENSE).
+<<<<<<< HEAD
 
+=======
+>>>>>>> c2f69ea6495424ad53c40ee56e4ac17bb1f0eca2
