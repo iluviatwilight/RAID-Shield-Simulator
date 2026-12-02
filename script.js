@@ -6,21 +6,15 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const TARGET_DAY = 30;
 const START_MONEY = 1500;
 const REPLACE_COST = 100;
-const TL = 30;   // waktu cadangan per ronde (detik); waktu sebenarnya diatur lewat SPEEDS di bawah
-// Mode kecepatan (santai / normal / cepat), dipakai semua mode game.
-//  day     : lama 1 hari di game simulasi (ms)
-//  rebuild : lama rebuild data di game simulasi (ms)
-//  t0, t1  : waktu ronde pertama -> ronde terakhir (detik) di Solo, Turnamen, dan Mabar Online
-//  duel    : waktu per ronde yang TETAP sama di Mabar Lokal Duel (detik)
+const TL = 30; 
 const SPEEDS = {
   santai: { label: 'SANTAI', day: 5000, rebuild: 3500, t0: 30, t1: 25, duel: 30 },
   normal: { label: 'NORMAL', day: 3500, rebuild: 3000, t0: 29, t1: 24, duel: 29 },
   cepat:  { label: 'CEPAT',  day: 2500, rebuild: 2500, t0: 28, t1: 23, duel: 28 },
 };
-let simSpeed = 'normal';   // kecepatan game simulasi (Pengaturan)
-let GSPEED = 'normal';     // kecepatan Solo / Duel / Turnamen (dipilih sebelum main)
-// waktu ronde ke-i dari n ronde: turun merata dari t0 ke t1, dibulatkan ke detik
-function roundTime(key, i, n) {
+let simSpeed = 'normal'; 
+let GSPEED = 'normal'; 
+  function roundTime(key, i, n) {
   const c = SPEEDS[key] || SPEEDS.normal;
   return n <= 1 ? c.t0 : Math.round(c.t0 + (c.t1 - c.t0) * (Math.min(Math.max(i, 1), n) - 1) / (n - 1));
 }
@@ -44,7 +38,7 @@ let logLines = [];
 
 function newState() {
   return {
-    raid: null, data: '', phase: 'idle',   // idle | processing | running | over
+    raid: null, data: '', phase: 'idle',
     paused: false, day: 1, money: START_MONEY, dayAcc: 0, heat: 0, backup: false,
     disks: Array.from({ length: 4 }, () => ({ state: 'ok', cells: Array(12).fill(null), prog: 0 })),
     layout: null,
@@ -103,7 +97,7 @@ const esc = (s) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>':
 
 function badCount() { return st.disks.filter((d) => d.state !== 'ok').length; }
 function render() {
-  // header
+
   const bad = badCount();
   const lost = st.phase === 'over' && st.lostReason;
   $('#statusText').textContent = 'STATUS: ' + (lost ? 'DATA LOST' : bad ? 'DEGRADED' : st.heat > 0 ? 'OVERHEAT' : 'OPTIMAL');
@@ -375,8 +369,7 @@ function survives() {
   if (st.raid === 0) return n === 0;
   if (st.raid === 5) return n <= 1;
   if (st.raid === 1) return n < 4;
-  return !((bad[0] && bad[1]) || (bad[2] && bad[3]));  // RAID 10: pasangan mirror (1+2) & (3+4)
-}
+  return !((bad[0] && bad[1]) || (bad[2] && bad[3])); }
 
 function makeBackup() {
   if (st.phase !== 'running' || st.backup || st.money < BACKUP_COST) return;
@@ -448,7 +441,6 @@ function gameOver(reason, dataLost = true) {
   setTimeout(() => { $('#ovOver').hidden = false; }, 500);
 }
 
-// skor maksimal = modal + penghasilan 29 hari + bonus; bintang 2 >= 70%, bintang 3 >= 88%
 function starCut(raid, ratio) {
   const max = START_MONEY + RAIDS[raid].income * (TARGET_DAY - 1) + WIN_BONUS;
   let t = Math.floor(max * ratio); while (t / max < ratio) t++; return t;
@@ -540,7 +532,6 @@ function setGSpeed(key) {
   GSPEED = key; store('gspeed', key);
   $$('#tourSpeed .btn').forEach((x) => x.classList.toggle('active', x.dataset.speed === key));
 }
-// dialog pilih kecepatan sebelum Solo / Duel mulai. kind: 'prog' (waktu makin cepat) atau 'flat' (waktu tetap)
 let speedCb = null;
 function openSpeed(kind, title, cb) {
   speedCb = cb; $('#spTitle').textContent = title;
@@ -640,7 +631,7 @@ const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
 const CD = { timers: [] };
 function cdCancel() { CD.timers.forEach(clearTimeout); CD.timers = []; $('#cdCount').hidden = true; }
-// hitung mundur 3-2-1 (3 detik) lalu GO!; game baru dimulai saat GO!
+
 function countdown(done) {
   cdCancel();
   const el = $('#cdCount'); el.hidden = false;
@@ -654,18 +645,18 @@ function rsStart() {
   clearInterval(RS.timer);
   Object.assign(RS, { round: 0, score: 0, streak: 0, lives: 3, solved: 0, locked: true });
   RS.total = T.active ? 5 : 8;
-  RS.speed = T.active ? T.speed : GSPEED;   // kecepatan dikunci saat game dimulai
+  RS.speed = T.active ? T.speed : GSPEED;
   $('#ovRescue').hidden = true; showScreen('rescueScreen');
   $('#rsBoard').innerHTML = ''; $('#rsPrev').textContent = ''; $('#rsMsg').textContent = '';
   $('#rsTime').style.width = '100%'; rsStats();
-  countdown(rsNext);   // soal baru muncul setelah hitung mundur 3 detik
+  countdown(rsNext);  
 }
 function rsNext() {
   clearInterval(RS.timer);
   if (RS.round >= RS.total) return rsEnd(true);
   RS.round++;
-  RS.lives = 3;   // solo & turnamen: 3 nyawa PER RONDE (diisi ulang tiap ronde, kesalahan di satu ronde tidak menghabisi ronde lain)
-  RS.tl = roundTime(RS.speed, RS.round, RS.total);   // ronde 1 = t0, makin cepat sampai ronde terakhir = t1
+  RS.lives = 3;  
+  RS.tl = roundTime(RS.speed, RS.round, RS.total);
   RS.q = T.active ? T.puzzles[RS.round - 1] : genPuzzle(); 
   Object.assign(RS, { bits: Array(8).fill(0), left: RS.tl, hint: false, locked: false });
   $('#rsMsg').textContent = ''; $('#rsTime').style.width = '100%'; $('#rsTime').parentNode.classList.remove('low');
@@ -718,15 +709,14 @@ function rsCheck() {
 function rsWrong(msg) {
   RS.lives--; RS.streak = 0; sfx.fail(); alarm(); rsStats();
   const b = $('#rsBoard'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400);
-  if (RS.left <= 0) {   // waktu habis: ronde ini gagal (0 poin), lanjut ke ronde berikutnya
+  if (RS.left <= 0) {
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Waktu habis! Jawabannya ${bin8(RS.q.ans)}`;
     return setTimeout(rsNext, 1800);
   }
-  if (RS.lives <= 0) {   // nyawa ronde habis
+  if (RS.lives <= 0) { 
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Nyawa habis! Jawabannya ${bin8(RS.q.ans)}`;
-    // solo: game langsung berakhir (DATA HILANG); turnamen: ronde ini 0 poin, lanjut ke ronde berikutnya
     return setTimeout(T.active ? rsNext : () => rsEnd(false), T.active ? 1800 : 1200);
   }
   $('#rsMsg').textContent = msg;
@@ -801,7 +791,7 @@ function genPuzzle() {
   return { disks, dead, ans: disks[dead].v };
 }
 function duStart() {
-  Object.assign(D, { round: 0, wins: [0, 0], tl: SPEEDS[GSPEED].duel });   // waktu tetap tiap ronde: santai 30 / normal 29 / cepat 28
+  Object.assign(D, { round: 0, wins: [0, 0], tl: SPEEDS[GSPEED].duel });
   $('#ovDuel').hidden = true; showScreen('duelScreen'); duNext();
 }
 function duNext() {
@@ -819,8 +809,7 @@ function duNext() {
     el.textContent = seq[i]; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     beep(i === seq.length - 1 ? 880 : 440, .12);
     const shown = i; i++;
-    D.cd = setTimeout(step, D.round === 1 ? (shown < 3 ? 1000 : 500) : 800);   // ronde 1: 3-2-1 masing-masing 1 detik
-  };
+    D.cd = setTimeout(step, D.round === 1 ? (shown < 3 ? 1000 : 500) : 800);  };
   step();
 }
 function duTick() {
@@ -909,7 +898,6 @@ function tourNext(score) {
   sp.hidden = false; sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = ''; sfx.ok();
   setTimeout(() => { sp.hidden = true; if (T.active) rsStart(); }, 1900);
 }
-// peringkat kompetisi: skor sama = peringkat sama (SERI), peringkat berikutnya melompat (1, 2, 2, 4)
 function rankPlayers(players) {
   const sorted = [...players].sort((a, b) => b.score - a.score);
   const ranked = sorted.map((p) => ({ ...p, rank: 1 + sorted.filter((o) => o.score > p.score).length }));
@@ -919,7 +907,7 @@ function tourBoard() {
   T.active = false;
   const r = rankPlayers(T.players), hgt = { 1: 150, 2: 110, 3: 80 };
   const top = r.filter((p) => p.rank <= 3), anyTie = r.some((p) => p.tie);
-  const order = !anyTie && top.length >= 2 ? [top[1], top[0], top[2]].filter(Boolean) : top;   // podium klasik 2-1-3 bila tanpa seri
+  const order = !anyTie && top.length >= 2 ? [top[1], top[0], top[2]].filter(Boolean) : top; 
   $('#podium').innerHTML = order.map((p, n) =>
     `<div class="pod p${p.rank - 1}"><div class="pod-n">${p.rank === 1 ? ic('crown') : ''}${esc(p.name)}<small>${p.score}${p.tie ? ' · SERI' : ''}</small></div><div class="pod-bar" style="height:${hgt[p.rank]}px;animation-delay:${(2 - n) * .3}s">${p.rank}</div></div>`).join('');
   $('#boardList').innerHTML = r.map((p) => `<div class="stat ${['yellow', 'mint', 'purple'][p.rank - 1] || 'cream'}"><span>#${p.rank} ${esc(p.name)}${p.tie ? '<em class="tie">SERI</em>' : ''}</span><b>${p.score}</b></div>`).join('') +
@@ -956,9 +944,6 @@ function olName() {
   if (!n) { olStatus('Isi nama dulu ya.', 1); return ''; }
   store('olname', n); return n;
 }
-// Server ICE: STUN + TURN relay. TURN wajib supaya pemain beda jaringan (WiFi vs data seluler,
-// CGNAT, WiFi kampus) tetap bisa tersambung; tanpa TURN hanya jaringan yang sama yang berhasil.
-// TURN memakai akun Metered milik sendiri (paket Free Trial, 500 MB/bulan).
 const TURN_USER = 'e817692eba6e83e491d80d90', TURN_PASS = 'U/IY6rX439z70shZ';
 const PEER_OPTS = {
   config: {
@@ -1025,7 +1010,6 @@ function olEnter() {
   chatAdd('', 'Selamat datang! Bagikan kode room ke temanmu.'); showScreen('roomScreen'); olRender();
   wakeOn();
 }
-// HP yang layarnya mati / tab-nya di background memutus koneksi WebRTC, jadi layar ditahan tetap menyala selama di room
 let wakeLock = null;
 async function wakeOn() {
   try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
@@ -1060,7 +1044,7 @@ function hostMsg(c, m) {
     if (!OG || OG.phase !== 'lobby') return c.send({ t: 'deny', why: 'Game sedang berjalan, coba lagi setelah selesai.' });
     const tok = String(m.tok || '').slice(0, 24);
     const dup = tok && Object.keys(HOST.toks).find((k) => HOST.toks[k] === tok && NET.conns[k]);
-    if (dup) {   // pemain yang sama menekan GABUNG berkali-kali: pakai koneksi terbaru saja
+    if (dup) {
       const old = NET.conns[dup]; delete NET.conns[dup]; delete HOST.toks[dup];
       OG.players = OG.players.filter((p) => p.id !== dup); delete OG.names[dup];
       try { old.close(); } catch (e) {}
@@ -1123,7 +1107,7 @@ function nextRound() {
   }
   M.round++; const q = genPuzzle(); HOST.ans = q.ans; M.q = { disks: q.disks, dead: q.dead };
   M.bits = {}; M.ids.forEach((i) => (M.bits[i] = Array(8).fill(0)));
-  HOST.stun = {}; HOST.cd = {}; M.tl = roundTime(OG.speed, M.round, M.max); M.left = M.tl; M.msg = '';   // makin cepat tiap ronde sampai ronde terakhir match
+  HOST.stun = {}; HOST.cd = {}; M.tl = roundTime(OG.speed, M.round, M.max); M.left = M.tl; M.msg = ''; 
   OG.phase = 'count'; let c = 3; OG.cnt = c; push();
   const step = () => {
     if (g !== HOST.gen) return;
@@ -1268,7 +1252,7 @@ function olInit() {
   $('#olCode').addEventListener('input', (e) => (e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, '')));
   const send = () => { const t = $('#chatIn').value.trim(); if (t) { act({ t: 'chat', text: t }); $('#chatIn').value = ''; } };
   $('#chatSend').onclick = send; $('#chatIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
-  $('#rmBody').addEventListener('pointerdown', (e) => {   // pointerdown: tetap responsif walau layar di-render ulang
+  $('#rmBody').addEventListener('pointerdown', (e) => {     
     const b = e.target.closest('[data-ol]'); if (!b || b.disabled) return; e.preventDefault();
     const k = b.dataset.ol;
     if (k === 'bit') act({ t: 'toggle', n: +b.dataset.n }); else if (k === 'submit') act({ t: 'submit' });
@@ -1282,8 +1266,7 @@ function olInit() {
     const n = KEYS[0].indexOf(e.code);
     if (n >= 0) { e.preventDefault(); act({ t: 'toggle', n }); } else if (e.code === 'Space') { e.preventDefault(); act({ t: 'submit' }); }
   });
-  const room = new URLSearchParams(location.search).get('room');   // link undangan: ?room=KODE
+  const room = new URLSearchParams(location.search).get('room');
   if (room) { olOpen(); $('#olCode').value = room.toUpperCase().slice(0, 4); $('#olName').focus(); }
 }
-
 document.addEventListener('DOMContentLoaded', init);
