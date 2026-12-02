@@ -6,7 +6,26 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const TARGET_DAY = 30;
 const START_MONEY = 1500;
 const REPLACE_COST = 100;
-const REBUILD_MS = 5000;
+const TL = 30;   // waktu cadangan per ronde (detik); waktu sebenarnya diatur lewat SPEEDS di bawah
+// Mode kecepatan (santai / normal / cepat), dipakai semua mode game.
+//  day     : lama 1 hari di game simulasi (ms)
+//  rebuild : lama rebuild data di game simulasi (ms)
+//  t0, t1  : waktu ronde pertama -> ronde terakhir (detik) di Solo, Turnamen, dan Mabar Online
+//  duel    : waktu per ronde yang TETAP sama di Mabar Lokal Duel (detik)
+const SPEEDS = {
+  santai: { label: 'SANTAI', day: 5000, rebuild: 3500, t0: 30, t1: 25, duel: 30 },
+  normal: { label: 'NORMAL', day: 3500, rebuild: 3000, t0: 29, t1: 24, duel: 29 },
+  cepat:  { label: 'CEPAT',  day: 2500, rebuild: 2500, t0: 28, t1: 23, duel: 28 },
+};
+let simSpeed = 'normal';   // kecepatan game simulasi (Pengaturan)
+let GSPEED = 'normal';     // kecepatan Solo / Duel / Turnamen (dipilih sebelum main)
+// waktu ronde ke-i dari n ronde: turun merata dari t0 ke t1, dibulatkan ke detik
+function roundTime(key, i, n) {
+  const c = SPEEDS[key] || SPEEDS.normal;
+  return n <= 1 ? c.t0 : Math.round(c.t0 + (c.t1 - c.t0) * (Math.min(Math.max(i, 1), n) - 1) / (n - 1));
+}
+const fmtSec = (ms) => String(ms / 1000).replace('.', ',');
+const ic = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const WIN_BONUS = 500;
 const BACKUP_COST = 150, RESTORE_FEE = 200;
 
@@ -18,7 +37,7 @@ const RAIDS = {
 };
 let randomOn = true;  
 let st;              
-let dayMs = 4500;    
+let dayMs = SPEEDS.normal.day;
 let lastTick = 0;
 let loopId = null;
 let logLines = [];
@@ -254,7 +273,7 @@ function startRebuild() {
     d.state = 'rebuilding'; d.prog = 0;
     log(rebuildLog(i), 'ok');
   });
-  log('Rebuild membaca semua disk sehat: risiko disk kedua rusak naik 1,5\u00D7. (Di dunia nyata bisa berjam-jam; di simulasi dipercepat 5 dtk.)', 'warn');
+  log(`Rebuild membaca semua disk sehat: risiko disk kedua rusak naik 1,5\u00D7. (Di dunia nyata bisa berjam-jam; di simulasi dipercepat ${fmtSec(SPEEDS[simSpeed].rebuild)} dtk.)`, 'warn');
   render();
 }
 
@@ -293,7 +312,7 @@ function loop(now) {
 
     st.disks.forEach((d, i) => {
       if (d.state !== 'rebuilding') return;
-      d.prog += dt / REBUILD_MS; dirty = true;
+      d.prog += dt / SPEEDS[simSpeed].rebuild; dirty = true;
       if (d.prog >= 1) {
         d.state = 'ok'; d.prog = 0; d.cells = st.layout[i].slice();
         log(`Rebuild Disk ${i + 1} selesai. Data pulih.`); sfx.ok(); burst($$('#disks .disk')[i], '\u25A0', 8);
@@ -328,27 +347,17 @@ function nextDay() {
   if (st.day < TARGET_DAY) randomEvent();
   if (st.day < TARGET_DAY && randomOn) {
     const rebuilding = st.disks.some((d) => d.state === 'rebuilding');
-    const degraded = badCount() > 0 && st.raid !== 0;
-    const chance = (0.035 + st.day * 0.002) * (rebuilding ? 1.5 : 1) * (st.heat > 0 ? 2 : 1) * (degraded ? 0.35 : 1);
-    if (Math.random() < chance) failDisk(undefined, true);
+    const chance = (0.06 + st.day * 0.006) * (rebuilding ? 1.5 : 1) * (st.heat > 0 ? 2 : 1);
+    if (Math.random() < chance) failDisk();
   }
   evaluate();
   render();
 }
 
-function wouldSurvive(k) {
-  const old = st.disks[k].state; st.disks[k].state = 'failed';
-  const ok = survives(); st.disks[k].state = old; return ok;
-}
-function failDisk(idx, rand) {
+function failDisk(idx) {
   if (st.phase !== 'running') return;
-  let healthy = [0, 1, 2, 3].filter((i) => st.disks[i].state === 'ok');
+  const healthy = [0, 1, 2, 3].filter((i) => st.disks[i].state === 'ok');
   if (!healthy.length) return;
-  if (rand && st.raid !== 0) {   // bencana acak tidak langsung mematikan RAID redundan, kecuali sial
-    const safe = healthy.filter(wouldSurvive);
-    if (safe.length) healthy = safe;
-    else if (Math.random() < 0.8) return;
-  }
   const i = healthy.includes(idx) ? idx : healthy[Math.floor(Math.random() * healthy.length)];
   st.disks[i].state = 'failed';
   st.disks[i].cells = Array(12).fill(null);
@@ -439,6 +448,16 @@ function gameOver(reason, dataLost = true) {
   setTimeout(() => { $('#ovOver').hidden = false; }, 500);
 }
 
+// skor maksimal = modal + penghasilan 29 hari + bonus; bintang 2 >= 70%, bintang 3 >= 88%
+function starCut(raid, ratio) {
+  const max = START_MONEY + RAIDS[raid].income * (TARGET_DAY - 1) + WIN_BONUS;
+  let t = Math.floor(max * ratio); while (t / max < ratio) t++; return t;
+}
+function starsFor(raid, total) { return total >= starCut(raid, 0.88) ? 3 : total >= starCut(raid, 0.7) ? 2 : 1; }
+function buildStarTable() {
+  $('#starTbl').innerHTML = '<tr><th>Tipe</th><th>1 bintang</th><th>2 bintang</th><th>3 bintang</th></tr>' +
+    [0, 1, 5, 10].map((k) => `<tr><td>${RAIDS[k].name}</td><td>di bawah $${starCut(k, 0.7)}</td><td>$${starCut(k, 0.7)}+</td><td>$${starCut(k, 0.88)}+</td></tr>`).join('');
+}
 function win() {
   st.phase = 'over';
   log('Hari ke-30 tercapai. Server selamat!'); sfx.win();
@@ -448,9 +467,7 @@ function win() {
   $('#winPts').textContent = '$' + st.money;
   $('#winBonus').textContent = '+$' + WIN_BONUS;
   $('#winTotal').textContent = '$' + total;
-  const maxTotal = START_MONEY + RAIDS[st.raid].income * (TARGET_DAY - 1) + WIN_BONUS;
-  const ratio = total / maxTotal;
-  const stars = ratio >= 0.88 ? 3 : ratio >= 0.7 ? 2 : 1;
+  const stars = starsFor(st.raid, total);
   $('#rankTag').textContent = ['', 'JUNIOR ADMIN', 'SENIOR ADMIN', 'SYSADMIN LEGEND'][stars];
   if (total > (+load('best') || 0)) { store('best', total); $('#rankTag').textContent += ' \u00B7 REKOR BARU!'; }
   $('#stars').innerHTML = [1, 2, 3].map((n) => `<span class="${n <= stars ? '' : 'off'}">★</span>`).join('');
@@ -494,8 +511,14 @@ function setDark(on) { document.body.classList.toggle('dark', on); store('dark',
 function toggleDark() { setDark(!document.body.classList.contains('dark')); }
 
 let resumeAfterHelp = false;
-function openHelp() {
+function setHelpTab(t) {
+  $$('#helpTabs .btn').forEach((b) => { const on = b.dataset.tab === t; b.classList.toggle('active', on); b.classList.toggle('yellow', on); b.classList.toggle('cream', !on); });
+  $$('.help-pane').forEach((p) => (p.hidden = p.dataset.pane !== t));
+  $('#ovHelp').scrollTop = 0; const m = $('#ovHelp .modal'); if (m) m.scrollTop = 0;
+}
+function openHelp(tab) {
   if (st.phase === 'running' && !st.paused) { togglePause(); resumeAfterHelp = true; }
+  setHelpTab(typeof tab === 'string' ? tab : 'survival');
   $('#ovHelp').hidden = false;
 }
 function closeHelp() {
@@ -507,15 +530,33 @@ function setRandom(on) {
   $$('#randRow .btn').forEach((x) => x.classList.toggle('active', (x.dataset.r === '1') === on));
   if (st) render();
 }
-function setSpeed(ms) {
-  dayMs = ms; store('speed2', ms);
-  $$('#speedRow .btn').forEach((x) => x.classList.toggle('active', +x.dataset.ms === ms));
+function setSpeed(key) {
+  if (!SPEEDS[key]) key = 'normal';
+  simSpeed = key; dayMs = SPEEDS[key].day; store('simspeed', key);
+  $$('#speedRow .btn').forEach((x) => x.classList.toggle('active', x.dataset.speed === key));
+}
+function setGSpeed(key) {
+  if (!SPEEDS[key]) key = 'normal';
+  GSPEED = key; store('gspeed', key);
+  $$('#tourSpeed .btn').forEach((x) => x.classList.toggle('active', x.dataset.speed === key));
+}
+// dialog pilih kecepatan sebelum Solo / Duel mulai. kind: 'prog' (waktu makin cepat) atau 'flat' (waktu tetap)
+let speedCb = null;
+function openSpeed(kind, title, cb) {
+  speedCb = cb; $('#spTitle').textContent = title;
+  $('#spRow').innerHTML = Object.keys(SPEEDS).map((k) => {
+    const c = SPEEDS[k], info = kind === 'flat' ? `${c.duel} dtk / ronde` : `${c.t0} \u2192 ${c.t1} dtk / ronde`;
+    return `<button class="btn big ${k === GSPEED ? 'yellow' : 'cream'}" data-speed="${k}">${c.label}<small>${info}</small></button>`;
+  }).join('');
+  $('#ovSpeed').hidden = false;
 }
 
 function init() {
   st = newState();
   if (load('dark') === '1') setDark(true);
-  if (load('speed2')) setSpeed(+load('speed2'));
+  const oldMs = +load('speed3');   // simpanan lama (ms) -> kunci mode
+  setSpeed(load('simspeed') || Object.keys(SPEEDS).find((k) => SPEEDS[k].day === oldMs) || 'normal');
+  setGSpeed(load('gspeed') || 'normal');
   setRandom(load('random') !== '0');
   setSound(load('sound') !== '0');
   resetGame();
@@ -531,6 +572,9 @@ function init() {
   $('#btnHowStart').onclick = openHelp;
   $('#btnHelp').onclick = openHelp;
   $('#btnHelpOk').onclick = closeHelp;
+  buildStarTable();
+  $$('#helpTabs .btn').forEach((b) => (b.onclick = () => setHelpTab(b.dataset.tab)));
+  $$('[data-help]').forEach((b) => (b.onclick = () => openHelp(b.dataset.help)));
   $('#btnSettings').onclick = () => ($('#ovSettings').hidden = false);
   $('#btnSetOk').onclick = () => ($('#ovSettings').hidden = true);
   $('#btnDark').onclick = toggleDark;
@@ -551,7 +595,15 @@ function init() {
   });
   $('#dataInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') storeData(); });
 
-  $$('#speedRow .btn').forEach((b) => (b.onclick = () => setSpeed(+b.dataset.ms)));
+  $$('#speedRow .btn').forEach((b) => (b.onclick = () => setSpeed(b.dataset.speed)));
+  $$('#tourSpeed .btn').forEach((b) => (b.onclick = () => setGSpeed(b.dataset.speed)));
+  $('#spRow').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-speed]'); if (!b) return;
+    setGSpeed(b.dataset.speed); $('#ovSpeed').hidden = true;
+    const cb = speedCb; speedCb = null; if (cb) cb();
+  });
+  $('#spCancel').onclick = () => { $('#ovSpeed').hidden = true; speedCb = null; };
+  $('#ovSpeed').addEventListener('click', (e) => { if (e.target === $('#ovSpeed')) { $('#ovSpeed').hidden = true; speedCb = null; } });
 
   $('#btnRetry').onclick = () => { resetGame(); };
   $('#btnAgain').onclick = () => { resetGame(); };
@@ -561,7 +613,8 @@ function init() {
   $('#ovSettings').addEventListener('click', (e) => { if (e.target === $('#ovSettings')) $('#ovSettings').hidden = true; });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!$('#ovLocal').hidden) $('#ovLocal').hidden = true;
+    if (!$('#ovSpeed').hidden) { $('#ovSpeed').hidden = true; speedCb = null; }
+    else if (!$('#ovLocal').hidden) $('#ovLocal').hidden = true;
     else if (!$('#ovHelp').hidden) closeHelp();
     else if (!$('#ovSettings').hidden) $('#ovSettings').hidden = true;
   });
@@ -581,22 +634,41 @@ function init() {
   loopId = requestAnimationFrame(loop);
 }
 
-const RS = { round: 0, total: 8, score: 0, streak: 0, lives: 3, left: 0, tl: 40, timer: null, q: null, bits: [], hint: false, locked: false };
+const RS = { round: 0, total: 8, score: 0, streak: 0, lives: 3, solved: 0, left: 0, tl: TL, timer: null, q: null, bits: [], hint: false, locked: false };
 const bin8 = (n) => n.toString(2).padStart(8, '0');
 const hex2 = (n) => '0x' + n.toString(16).toUpperCase().padStart(2, '0');
 
+const CD = { timers: [] };
+function cdCancel() { CD.timers.forEach(clearTimeout); CD.timers = []; $('#cdCount').hidden = true; }
+// hitung mundur 3-2-1 (3 detik) lalu GO!; game baru dimulai saat GO!
+function countdown(done) {
+  cdCancel();
+  const el = $('#cdCount'); el.hidden = false;
+  ['3', '2', '1', 'GO!'].forEach((t, i) => CD.timers.push(setTimeout(() => {
+    el.textContent = t; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    beep(i === 3 ? 880 : 440, .12);
+    if (i === 3) { done(); CD.timers.push(setTimeout(() => (el.hidden = true), 600)); }
+  }, i * 1000)));
+}
 function rsStart() {
-  Object.assign(RS, { round: 0, score: 0, streak: 0, lives: 3 });
+  clearInterval(RS.timer);
+  Object.assign(RS, { round: 0, score: 0, streak: 0, lives: 3, solved: 0, locked: true });
   RS.total = T.active ? 5 : 8;
-  $('#ovRescue').hidden = true; showScreen('rescueScreen'); rsNext();
+  RS.speed = T.active ? T.speed : GSPEED;   // kecepatan dikunci saat game dimulai
+  $('#ovRescue').hidden = true; showScreen('rescueScreen');
+  $('#rsBoard').innerHTML = ''; $('#rsPrev').textContent = ''; $('#rsMsg').textContent = '';
+  $('#rsTime').style.width = '100%'; rsStats();
+  countdown(rsNext);   // soal baru muncul setelah hitung mundur 3 detik
 }
 function rsNext() {
   clearInterval(RS.timer);
   if (RS.round >= RS.total) return rsEnd(true);
   RS.round++;
+  RS.lives = 3;   // solo & turnamen: 3 nyawa PER RONDE (diisi ulang tiap ronde, kesalahan di satu ronde tidak menghabisi ronde lain)
+  RS.tl = roundTime(RS.speed, RS.round, RS.total);   // ronde 1 = t0, makin cepat sampai ronde terakhir = t1
   RS.q = T.active ? T.puzzles[RS.round - 1] : genPuzzle(); 
   Object.assign(RS, { bits: Array(8).fill(0), left: RS.tl, hint: false, locked: false });
-  $('#rsMsg').textContent = '';
+  $('#rsMsg').textContent = ''; $('#rsTime').style.width = '100%'; $('#rsTime').parentNode.classList.remove('low');
   rsRender();
   RS.timer = setInterval(rsTick, 100);
 }
@@ -639,23 +711,25 @@ function rsCheck() {
   if (v !== RS.q.ans) return rsWrong('Salah! XOR-nya belum tepat.');
   RS.locked = true; clearInterval(RS.timer);
   const pts = Math.round((100 + RS.left * 5) * (1 + RS.streak * 0.25) * (RS.hint ? 0.5 : 1));
-  RS.score += pts; RS.streak++; sfx.ok(); rsStats(); floatText('+' + pts, $('#rsScore'));
+  RS.score += pts; RS.streak++; RS.solved++; sfx.ok(); rsStats(); floatText('+' + pts, $('#rsScore'));
   $('#rsMsg').textContent = `Benar! +${pts} poin`;
   setTimeout(rsNext, 1400);
 }
 function rsWrong(msg) {
   RS.lives--; RS.streak = 0; sfx.fail(); alarm(); rsStats();
   const b = $('#rsBoard'); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 400);
-  if (RS.lives <= 0) {
-    RS.locked = true; clearInterval(RS.timer);
-    $('#rsMsg').textContent = '' + msg;
-    return setTimeout(() => rsEnd(false), 900);
-  }
-  if (RS.left <= 0) {
+  if (RS.left <= 0) {   // waktu habis: ronde ini gagal (0 poin), lanjut ke ronde berikutnya
     RS.locked = true; clearInterval(RS.timer);
     $('#rsMsg').textContent = `Waktu habis! Jawabannya ${bin8(RS.q.ans)}`;
-    setTimeout(rsNext, 1800);
-  } else $('#rsMsg').textContent = '' + msg;
+    return setTimeout(rsNext, 1800);
+  }
+  if (RS.lives <= 0) {   // nyawa ronde habis
+    RS.locked = true; clearInterval(RS.timer);
+    $('#rsMsg').textContent = `Nyawa habis! Jawabannya ${bin8(RS.q.ans)}`;
+    // solo: game langsung berakhir (DATA HILANG); turnamen: ronde ini 0 poin, lanjut ke ronde berikutnya
+    return setTimeout(T.active ? rsNext : () => rsEnd(false), T.active ? 1800 : 1200);
+  }
+  $('#rsMsg').textContent = msg;
 }
 function rsEnd(done) {
   clearInterval(RS.timer);
@@ -664,14 +738,14 @@ function rsEnd(done) {
   $('#rsEndTitle').textContent = done ? 'DATA SELAMAT!' : 'DATA HILANG!';
   $('#rsEndRank').textContent = RS.score >= 2000 ? 'XOR MASTER' : RS.score >= 1000 ? 'SENIOR ADMIN' : 'JUNIOR ADMIN';
   $('#rsEndScore').textContent = RS.score;
-  $('#rsEndRound').textContent = `${Math.min(RS.round, RS.total)}/${RS.total}`;
+  $('#rsEndRound').textContent = `${RS.solved}/${RS.total}`;
   $('#rsEndBest').textContent = best;
   $('#ovRescue').hidden = false;
   if (done) { sfx.win(); confetti(); } else sfx.over();
 }
 function rsInit() {
-  $('#btnRescue').onclick = rsStart;
-  $('#rsBack').onclick = () => { T.active = false; clearInterval(RS.timer); showScreen('startScreen'); };
+  $('#btnRescue').onclick = () => openSpeed('prog', 'XOR RESCUE', rsStart);
+  $('#rsBack').onclick = () => { T.active = false; clearInterval(RS.timer); cdCancel(); showScreen('startScreen'); };
   $('#rsCheck').onclick = rsCheck;
   $('#rsHint').onclick = () => { if (!RS.locked && !RS.hint) { RS.hint = true; rsRender(); } };
   $('#rsAgain').onclick = rsStart;
@@ -715,7 +789,7 @@ function fxInit() {
   });
 }
 
-const D = { round: 0, max: 7, need: 3, tl: 35, left: 0, wins: [0, 0], bits: [], stun: [0, 0], q: null, timer: null, locked: true };
+const D = { round: 0, max: 7, need: 3, tl: TL, left: 0, wins: [0, 0], bits: [], stun: [0, 0], q: null, timer: null, locked: true };
 const KEYS = [['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK'], ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8']];
 const KEYLBL = [['A', 'S', 'D', 'F', 'G', 'H', 'J', 'K'], ['1', '2', '3', '4', '5', '6', '7', '8']];
 
@@ -727,7 +801,7 @@ function genPuzzle() {
   return { disks, dead, ans: disks[dead].v };
 }
 function duStart() {
-  Object.assign(D, { round: 0, wins: [0, 0] });
+  Object.assign(D, { round: 0, wins: [0, 0], tl: SPEEDS[GSPEED].duel });   // waktu tetap tiap ronde: santai 30 / normal 29 / cepat 28
   $('#ovDuel').hidden = true; showScreen('duelScreen'); duNext();
 }
 function duNext() {
@@ -743,7 +817,9 @@ function duNext() {
   const step = () => {
     if (i >= seq.length) { el.hidden = true; D.locked = false; D.timer = setInterval(duTick, 100); return; }
     el.textContent = seq[i]; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
-    beep(i === seq.length - 1 ? 880 : 440, .12); i++; setTimeout(step, D.round === 1 ? 650 : 800);
+    beep(i === seq.length - 1 ? 880 : 440, .12);
+    const shown = i; i++;
+    D.cd = setTimeout(step, D.round === 1 ? (shown < 3 ? 1000 : 500) : 800);   // ronde 1: 3-2-1 masing-masing 1 detik
   };
   step();
 }
@@ -768,7 +844,7 @@ function duRender() {
   $('#duPlayers').innerHTML = [0, 1].map((p) => {
     const v = parseInt(D.bits[p].join(''), 2);
     const btns = D.bits[p].map((b, n) => `<button class="rs-bit ${b ? 'on' : ''}" data-p="${p}" data-n="${n}">${b}<kbd>${KEYLBL[p][n]}</kbd></button>`).join('');
-    return `<div class="du-p p${p} ${D.stun[p] > 0 ? 'stun' : ''}"><div class="du-ph"><b>PLAYER ${p + 1}</b><span>${'\u25CF'.repeat(D.wins[p])}${'\u25CB'.repeat(D.need - D.wins[p])}</span></div><div class="rs-bits">${btns}</div><div class="rs-prev">${D.stun[p] > 0 ? 'STUN!' : hex2(v) + ' = ' + v}</div><button class="btn ${p ? 'pink' : 'blue'}" data-submit="${p}">${p ? 'ENTER' : 'SPASI'} KIRIM</button></div>`;
+    return `<div class="du-p p${p} ${D.stun[p] > 0 ? 'stun' : ''}"><div class="du-ph"><b>PLAYER ${p + 1}</b><span>${ic('star').repeat(D.wins[p])}${ic('star-o').repeat(D.need - D.wins[p])}</span></div><div class="rs-bits">${btns}</div><div class="rs-prev">${D.stun[p] > 0 ? ic('stun') + ' STUN!' : hex2(v) + ' = ' + v}</div><button class="btn ${p ? 'pink' : 'blue'}" data-submit="${p}">${p ? 'ENTER' : 'SPASI'} ${ic('check')} KIRIM</button></div>`;
   }).join('');
 }
 function duToggle(p, n) {
@@ -796,8 +872,8 @@ function duEnd() {
   if (w < 0) sfx.over(); else { sfx.win(); confetti(); }
 }
 function duInit() {
-  $('#btnDuel').onclick = duStart; $('#duAgain').onclick = duStart;
-  $('#duBack').onclick = () => { clearInterval(D.timer); D.locked = true; $('#duCount').hidden = true; showScreen('startScreen'); };
+  $('#btnDuel').onclick = () => openSpeed('flat', 'XOR DUEL', duStart); $('#duAgain').onclick = duStart;
+  $('#duBack').onclick = () => { clearInterval(D.timer); clearTimeout(D.cd); D.locked = true; $('#duCount').hidden = true; showScreen('startScreen'); };
   $('#duMenu').onclick = () => { $('#ovDuel').hidden = true; showScreen('startScreen'); };
   $('#duPlayers').addEventListener('click', (e) => {
     const b = e.target.closest('.rs-bit'), s = e.target.closest('[data-submit]');
@@ -811,7 +887,7 @@ function duInit() {
   });
 }
 
-const T = { active: false, players: [], idx: 0, puzzles: [], names: [] };
+const T = { active: false, speed: 'normal', players: [], idx: 0, puzzles: [], names: [] };
 function tourOpen() {
   $('#tourNames').innerHTML = Array.from({ length: 6 }, (_, i) => `<input class="tour-in" maxlength="12" placeholder="Pemain ${i + 1}" autocomplete="off">`).join('');
   $$('.tour-in').forEach((x, i) => (x.value = T.names[i] || ''));
@@ -821,7 +897,7 @@ function tourStart() {
   T.names = $$('.tour-in').map((x) => x.value.trim());
   const list = T.names.filter(Boolean);
   if (list.length < 2) return floatText('Minimal 2 pemain!', $('#tourGo'), '#e04b3a');
-  Object.assign(T, { active: true, players: list.map((name) => ({ name, score: 0 })), idx: -1, puzzles: Array.from({ length: 5 }, genPuzzle) });
+  Object.assign(T, { active: true, speed: GSPEED, players: list.map((name) => ({ name, score: 0 })), idx: -1, puzzles: Array.from({ length: 5 }, genPuzzle) });
   $('#ovTour').hidden = true; $('#ovBoard').hidden = true; tourNext();
 }
 function tourNext(score) {
@@ -833,12 +909,21 @@ function tourNext(score) {
   sp.hidden = false; sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = ''; sfx.ok();
   setTimeout(() => { sp.hidden = true; if (T.active) rsStart(); }, 1900);
 }
+// peringkat kompetisi: skor sama = peringkat sama (SERI), peringkat berikutnya melompat (1, 2, 2, 4)
+function rankPlayers(players) {
+  const sorted = [...players].sort((a, b) => b.score - a.score);
+  const ranked = sorted.map((p) => ({ ...p, rank: 1 + sorted.filter((o) => o.score > p.score).length }));
+  return ranked.map((p) => ({ ...p, tie: ranked.filter((o) => o.rank === p.rank).length > 1 }));
+}
 function tourBoard() {
   T.active = false;
-  const r = [...T.players].sort((a, b) => b.score - a.score), hgt = [150, 110, 80];
-  $('#podium').innerHTML = [1, 0, 2].filter((i) => r[i]).map((i) =>
-    `<div class="pod p${i}"><div class="pod-n">${i === 0 ? '' : ''}${esc(r[i].name)}<small>${r[i].score}</small></div><div class="pod-bar" style="height:${hgt[i]}px;animation-delay:${(2 - i) * .35}s">${i + 1}</div></div>`).join('');
-  $('#boardList').innerHTML = r.map((p, i) => `<div class="stat ${['yellow', 'mint', 'purple'][i] || 'cream'}"><span>#${i + 1} ${esc(p.name)}</span><b>${p.score}</b></div>`).join('');
+  const r = rankPlayers(T.players), hgt = { 1: 150, 2: 110, 3: 80 };
+  const top = r.filter((p) => p.rank <= 3), anyTie = r.some((p) => p.tie);
+  const order = !anyTie && top.length >= 2 ? [top[1], top[0], top[2]].filter(Boolean) : top;   // podium klasik 2-1-3 bila tanpa seri
+  $('#podium').innerHTML = order.map((p, n) =>
+    `<div class="pod p${p.rank - 1}"><div class="pod-n">${p.rank === 1 ? ic('crown') : ''}${esc(p.name)}<small>${p.score}${p.tie ? ' · SERI' : ''}</small></div><div class="pod-bar" style="height:${hgt[p.rank]}px;animation-delay:${(2 - n) * .3}s">${p.rank}</div></div>`).join('');
+  $('#boardList').innerHTML = r.map((p) => `<div class="stat ${['yellow', 'mint', 'purple'][p.rank - 1] || 'cream'}"><span>#${p.rank} ${esc(p.name)}${p.tie ? '<em class="tie">SERI</em>' : ''}</span><b>${p.score}</b></div>`).join('') +
+    (anyTie ? '<p class="tie-note">Skor sama = peringkat sama (SERI). Peringkat berikutnya menyesuaikan.</p>' : '');
   showScreen('startScreen'); $('#ovBoard').hidden = false; sfx.win(); confetti();
 }
 function tourInit() {
@@ -880,7 +965,7 @@ function olCreate() {
   peer.on('open', () => {
     olBusy(false); HOST.toks = {};
     Object.assign(NET, { peer, host: true, code, id: 'host', name, conns: {} });
-    OG = { phase: 'lobby', mode: 'duel', host: 'host', players: [{ id: 'host', name }], names: { host: name } };
+    OG = { phase: 'lobby', mode: 'duel', speed: GSPEED, host: 'host', players: [{ id: 'host', name }], names: { host: name } };
     $('#ovOnline').hidden = true; olEnter();
   });
   peer.on('connection', (c) => {
@@ -965,6 +1050,7 @@ function hostAct(id, m) {
   if (m.t === 'attack') return hAttack(id, m.to);
   if (id !== 'host') return;
   if (m.t === 'mode' && OG.phase === 'lobby') { OG.mode = m.m === 'tour' ? 'tour' : 'duel'; push(); }
+  else if (m.t === 'speed' && OG.phase === 'lobby' && SPEEDS[m.s]) { OG.speed = m.s; push(); }
   else if (m.t === 'start' && OG.phase === 'lobby') hStart();
   else if (m.t === 'lobby') hLobby();
 }
@@ -1009,7 +1095,7 @@ function nextRound() {
   }
   M.round++; const q = genPuzzle(); HOST.ans = q.ans; M.q = { disks: q.disks, dead: q.dead };
   M.bits = {}; M.ids.forEach((i) => (M.bits[i] = Array(8).fill(0)));
-  HOST.stun = {}; HOST.cd = {}; M.left = 40; M.msg = '';
+  HOST.stun = {}; HOST.cd = {}; M.tl = roundTime(OG.speed, M.round, M.max); M.left = M.tl; M.msg = '';   // makin cepat tiap ronde sampai ronde terakhir match
   OG.phase = 'count'; let c = 3; OG.cnt = c; push();
   const step = () => {
     if (g !== HOST.gen) return;
@@ -1079,7 +1165,7 @@ function hostDrop(id) {
   push();
 }
 
-function olBar(left) { const b = $('#olTime'); if (b) { b.style.width = Math.max(0, left / 40 * 100) + '%'; b.parentNode.classList.toggle('low', left < 6); } }
+function olBar(left) { const b = $('#olTime'); if (b) { const tl = (OG && OG.match && OG.match.tl) || TL; b.style.width = Math.max(0, left / tl * 100) + '%'; b.parentNode.classList.toggle('low', left < 6); } }
 function olLink() { return /^https?:/.test(location.protocol) ? location.origin + location.pathname + '?room=' + NET.code : ''; }
 function olInvite(kind) {
   const link = olLink(), txt = `Ayo mabar RAID-Shield! Kode room: ${NET.code}` + (link ? `\n${link}` : '');
@@ -1092,9 +1178,9 @@ function bracketHTML(B) {
   const bx = (id) => `<div class="bx ${id ? 'c' + ci(id) : 'bye'}">${id ? esc(pname(id)) : '\u2014'}</div>`;
   const cur = B.cur != null ? ORDER[B.cur] : null, act2 = (r, i) => (cur && cur[0] === r && cur[1] === i ? 'live' : '');
   const pair = (a, i0, r, mi) => `<div class="pair ${act2(r, mi)}">${bx(a[i0])}${bx(a[i0 + 1])}</div>`;
-  return `<div class="br-wrap"><div class="br-head"><div class="br-title">BAGAN TURNAMEN</div><div class="br-sub">sistem gugur \u00B7 menang 2 ronde</div></div><div class="bracket">
+  return `<div class="br-wrap"><div class="br-head"><div class="br-title">${ic('trophy')} BAGAN TURNAMEN</div><div class="br-sub">sistem gugur \u00B7 menang 2 ronde</div></div><div class="bracket">
     <div class="half"><div class="bcol">${pair(B.r1, 0, 'r1', 0)}${pair(B.r1, 2, 'r1', 1)}</div><div class="bcol">${pair(B.r2, 0, 'r2', 0)}</div></div>
-    <div class="fincol">${bx(B.fin[0])}<div class="finbadge ${act2('fin', 0)}">FINAL</div>${bx(B.fin[1])}${B.champ ? `<div class="bx champ">${esc(pname(B.champ))}</div>` : ''}</div>
+    <div class="fincol">${bx(B.fin[0])}<div class="finbadge ${act2('fin', 0)}">FINAL</div>${bx(B.fin[1])}${B.champ ? `<div class="bx champ">${ic('trophy')} ${esc(pname(B.champ))}</div>` : ''}</div>
     <div class="half rev"><div class="bcol">${pair(B.r1, 4, 'r1', 2)}${pair(B.r1, 6, 'r1', 3)}</div><div class="bcol">${pair(B.r2, 2, 'r2', 1)}</div></div></div></div>`;
 }
 function olRender() {
@@ -1103,33 +1189,33 @@ function olRender() {
   $('#rmCode').textContent = NET.code;
   if (OG.phase === 'lobby') {
     h += `<div class="rm-code">KODE ROOM<b>${NET.code}</b></div>
-      <div class="row"><button class="btn mint" data-ol="copy">Salin undangan</button><button class="btn green" data-ol="wa">WhatsApp</button><button class="btn purple" data-ol="share">Bagikan</button></div>
+      <div class="row"><button class="btn mint" data-ol="copy">${ic('copy')} Salin undangan</button><button class="btn green" data-ol="wa">${ic('chat')} WhatsApp</button><button class="btn purple" data-ol="share">${ic('share')} Bagikan</button></div>
       <p class="set-label">Pemain (${OG.players.length}/${MAXP})</p>
-      <div class="rm-players">${OG.players.map((p) => `<span class="pl ${p.id === me ? 'me' : ''}">${p.id === OG.host ? '' : ''}${esc(p.name)}</span>`).join('')}</div>`;
+      <div class="rm-players">${OG.players.map((p) => `<span class="pl ${p.id === me ? 'me' : ''}">${p.id === OG.host ? ic('crown') + ' ' : ''}${esc(p.name)}</span>`).join('')}</div>`;
     h += isH
-      ? `<p class="set-label">Mode permainan</p><div class="row"><button class="btn ${OG.mode === 'duel' ? 'yellow' : 'cream'}" data-ol="mode" data-m="duel">DUEL 2-4</button><button class="btn ${OG.mode === 'tour' ? 'yellow' : 'cream'}" data-ol="mode" data-m="tour">TURNAMEN 2-8</button></div><button class="btn big green" data-ol="start">MULAI!</button>`
-      : `<p class="rs-msg">Mode: <b>${OG.mode === 'duel' ? 'DUEL' : 'TURNAMEN'}</b> \u00B7 menunggu host memulai...</p>`;
+      ? `<p class="set-label">Mode permainan</p><div class="row"><button class="btn ${OG.mode === 'duel' ? 'yellow' : 'cream'}" data-ol="mode" data-m="duel">${ic('bolt')} DUEL 2-4</button><button class="btn ${OG.mode === 'tour' ? 'yellow' : 'cream'}" data-ol="mode" data-m="tour">${ic('trophy')} TURNAMEN 2-8</button></div><p class="set-label">Kecepatan (waktu per ronde)</p><div class="row">${Object.keys(SPEEDS).map((k) => `<button class="btn ${OG.speed === k ? 'yellow' : 'cream'}" data-ol="speed" data-s="${k}">${SPEEDS[k].label}<small>${SPEEDS[k].t0}\u2192${SPEEDS[k].t1} dtk</small></button>`).join('')}</div><button class="btn big green" data-ol="start">MULAI!</button>`
+      : `<p class="rs-msg">Mode: <b>${OG.mode === 'duel' ? 'DUEL' : 'TURNAMEN'}</b> \u00B7 kecepatan: <b>${(SPEEDS[OG.speed] || SPEEDS.normal).label}</b> \u00B7 menunggu host memulai...</p>`;
   } else {
     if (OG.br) h += bracketHTML(OG.br);
     if (M && M.q) {
       const inM = M.ids.includes(me), q = M.q;
       h += `<p class="rs-q"><b>${M.ids.map((i) => esc(pname(i))).join(' vs ')}</b> \u00B7 ronde ${M.round} \u00B7 ${M.need} kemenangan${inM ? '' : ' \u00B7 kamu menonton'}<br>Disk ${q.dead + 1} hancur! Isi XOR-nya paling cepat, atau rusakkan disk lawan!</p>
-        <div class="mini-bar rs-time"><b id="olTime" style="width:${Math.max(0, M.left / 40 * 100)}%"></b></div>`;
+        <div class="mini-bar rs-time"><b id="olTime" style="width:${Math.max(0, M.left / (M.tl || TL) * 100)}%"></b></div>`;
       h += q.disks.map((d, i) => i === q.dead
         ? `<div class="rs-row dead"><div class="rs-lbl">Disk ${i + 1} <small>HANCUR</small></div><div class="rs-bits">${'<b class="qm">?</b>'.repeat(8)}</div></div>`
         : `<div class="rs-row ${d.par ? 'par' : ''}"><div class="rs-lbl">Disk ${i + 1}<small>${d.par ? 'PARITY' : 'DATA "' + String.fromCharCode(d.v) + '"'}</small></div><div class="rs-bits">${[...bin8(d.v)].map((c) => `<b>${c}</b>`).join('')}</div></div>`).join('');
       h += `<div class="ol-cards">` + M.ids.map((id) => {
-        const mine = id === me, stun = (M.stunL || {})[id] > 0, st = '\u25CF'.repeat(M.wins[id]) + '\u25CB'.repeat(Math.max(0, M.need - M.wins[id]));
+        const mine = id === me, stun = (M.stunL || {})[id] > 0, st = ic('star').repeat(M.wins[id]) + ic('star-o').repeat(Math.max(0, M.need - M.wins[id]));
         if (mine) {
           const b = M.bits[me] || Array(8).fill(0), v = parseInt(b.join(''), 2);
-          return `<div class="du-p p0 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))} (KAMU)</b><span>${st}</span></div><div class="rs-bits">${b.map((x, n) => `<button class="rs-bit ${x ? 'on' : ''}" data-ol="bit" data-n="${n}">${x}<kbd>${KEYLBL[0][n]}</kbd></button>`).join('')}</div><div class="rs-prev">${stun ? 'STUN!' : hex2(v) + ' = ' + v}</div><button class="btn blue" data-ol="submit" ${OG.phase !== 'play' ? 'disabled' : ''}>KIRIM (SPASI)</button></div>`;
+          return `<div class="du-p p0 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))} (KAMU)</b><span>${st}</span></div><div class="rs-bits">${b.map((x, n) => `<button class="rs-bit ${x ? 'on' : ''}" data-ol="bit" data-n="${n}">${x}<kbd>${KEYLBL[0][n]}</kbd></button>`).join('')}</div><div class="rs-prev">${stun ? ic('stun') + ' STUN!' : hex2(v) + ' = ' + v}</div><button class="btn blue" data-ol="submit" ${OG.phase !== 'play' ? 'disabled' : ''}>${ic('check')} KIRIM (SPASI)</button></div>`;
         }
         const cd = (M.cdL || {})[me] || 0, pr = (M.prog || {})[id] || 0;
-        return `<div class="du-p p1 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))}</b><span>${st}</span></div><div class="prog"><b style="width:${pr / 8 * 100}%"></b></div><div class="rs-prev">${stun ? 'STUN!' : 'progres ' + pr + '/8 bit benar'}</div>${inM ? `<button class="btn orange" data-ol="atk" data-to="${id}" ${cd > 0 || OG.phase !== 'play' ? 'disabled' : ''}>RUSAKKAN DISK${cd > 0 ? ' (' + Math.ceil(cd / 1000) + 's)' : ''}</button>` : ''}</div>`;
+        return `<div class="du-p p1 ${stun ? 'stun' : ''}"><div class="du-ph"><b>${esc(pname(id))}</b><span>${st}</span></div><div class="prog"><b style="width:${pr / 8 * 100}%"></b></div><div class="rs-prev">${stun ? ic('stun') + ' STUN!' : 'progres ' + pr + '/8 bit benar'}</div>${inM ? `<button class="btn orange" data-ol="atk" data-to="${id}" ${cd > 0 || OG.phase !== 'play' ? 'disabled' : ''}>${ic('burst')} RUSAKKAN DISK${cd > 0 ? ' (' + Math.ceil(cd / 1000) + 's)' : ''}</button>` : ''}</div>`;
       }).join('') + `</div><div class="rs-msg">${esc(M.msg || '')}</div>`;
     }
     if (OG.phase === 'over') {
-      h += `<div class="rm-champ">${esc(pname(OG.champ))} JUARA!</div>` + (isH ? '<button class="btn big green" data-ol="lobby">KEMBALI KE LOBI</button>' : '<p class="rs-msg">Menunggu host...</p>');
+      h += `<div class="rm-champ">${ic('trophy')} ${esc(pname(OG.champ))} JUARA!</div>` + (isH ? '<button class="btn big green" data-ol="lobby">KEMBALI KE LOBI</button>' : '<p class="rs-msg">Menunggu host...</p>');
     }
   }
   $('#rmBody').innerHTML = h;
@@ -1159,6 +1245,7 @@ function olInit() {
     const k = b.dataset.ol;
     if (k === 'bit') act({ t: 'toggle', n: +b.dataset.n }); else if (k === 'submit') act({ t: 'submit' });
     else if (k === 'atk') act({ t: 'attack', to: b.dataset.to }); else if (k === 'mode') act({ t: 'mode', m: b.dataset.m });
+    else if (k === 'speed') act({ t: 'speed', s: b.dataset.s });
     else if (k === 'start') act({ t: 'start' }); else if (k === 'lobby') act({ t: 'lobby' });
     else olInvite(k);
   });
